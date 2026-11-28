@@ -31,8 +31,10 @@ from . import auth, config, lib3d, lib3d_agents, lib3d_ai, lib3d_activity, lib3d
 log = logging.getLogger("boa3d.web")
 WEB_DIR = os.path.join(config.ROOT, "web")
 STATIC = {"/theme.css": "theme.css", "/shell.js": "shell.js", "/login": "login.html", "/login.js": "login.js",
-          "/library3d": "lib3d/index.html", "/library3d/app.js": "lib3d/app.js"}
-PUBLIC = {"/login", "/login.js", "/theme.css", "/shell.js", "/healthz", "/api/auth/state", "/api/auth/login", "/api/auth/setup"}
+          "/library3d": "lib3d/index.html", "/library3d/app.js": "lib3d/app.js",
+          # 아이폰·아이패드 [홈 화면에 추가] (앱처럼 전체 화면): 아이콘·매니페스트 - 로그인 전에도
+          "/apple-touch-icon.png": "apple-touch-icon.png", "/icon-512.png": "icon-512.png", "/manifest.webmanifest": "manifest.webmanifest"}
+PUBLIC = {"/login", "/login.js", "/theme.css", "/shell.js", "/apple-touch-icon.png", "/icon-512.png", "/manifest.webmanifest", "/healthz", "/api/auth/state", "/api/auth/login", "/api/auth/setup"}
 PAGES = {"/", "/library3d"}   # 로그인 안 했으면 로그인 화면으로 보낼 주소
 MAX_BODY = 2 * 1024 * 1024
 ADMIN_ONLY_GET = {"/api/lib3d/libraries", "/api/lib3d/ai/settings", "/api/lib3d/ai/test", "/api/lib3d/agents", "/api/users"}
