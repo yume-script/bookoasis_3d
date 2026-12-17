@@ -179,6 +179,16 @@ def active_count():
         return len(_STATE)
 
 
+def stats():
+    """바깥에 보여 줄 '집계만' (이름·위치 등 개인정보 없음):
+      visitors = 지금 서재에 있는 사람 수, reading = 그중 책을 펼친 사람 수."""
+    with _LOCK:
+        _clean(time.time())
+        total = len(_STATE)
+        reading = sum(1 for v in _STATE.values() if v.get("reading"))
+    return {"visitors": total, "reading": reading}
+
+
 def leave(key):
     """[나가기]: 그 창만 / 로그아웃: 계정 이름을 주면 그 계정의 창 모두"""
     with _LOCK:

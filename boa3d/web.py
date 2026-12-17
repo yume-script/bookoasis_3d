@@ -12,6 +12,7 @@
   GET  /api/users         POST /api/users (추가) · /api/users/role · /api/users/password · /api/users/delete
   POST /api/ui-prefs      기본 테마·강조색 (관리자)
   GET  /healthz           상태 확인 (인증 없음)
+  GET  /api/lib3d/stats   지금 방문자·읽는 사람 수 집계 (인증 없음, 이름 없음)
 
 인증: 서명한 세션 쿠키 (boa3d/auth.py). 관리자(admin)는 모든 설정, 관람자(viewer)는 둘러보기·읽기·함께 보기만.
 POST는 Content-Type: application/json만 받는다 → 다른 사이트의 폼 전송(CSRF)으로는 호출할 수 없다.
@@ -533,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/healthz":
             return self._send(200, {"ok": True, "version": version()})
+        if path == "/api/lib3d/stats":   # 무인증 공개 집계(이름 없음): 지금 방문자·읽는 사람 수
+            return self._send(200, dict(lib3d_presence.stats(), ok=True, version=version()))
         user = self._user()
         if path == "/api/auth/state":
             return self._send(200, {"success": True, "setup": auth.needs_setup(), "ui": ui_prefs(), "version": version(),
