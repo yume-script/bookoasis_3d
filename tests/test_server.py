@@ -120,6 +120,15 @@ class ServerTest(unittest.TestCase):
     def test_cookie_name(self):
         self.assertEqual(auth.COOKIE, "boa3d_session")
 
+    def test_public_stats(self):
+        c = Client(self.base)   # 로그인 안 한 상태로도 집계는 열려 있다(이름 없이 숫자만)
+        code, body = c.req("/api/lib3d/stats")
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["visitors"], 0)
+        self.assertEqual(body["reading"], 0)
+        self.assertIn("version", body)
+
 
 if __name__ == "__main__":
     unittest.main()
