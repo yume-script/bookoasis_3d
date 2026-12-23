@@ -35,6 +35,7 @@ STATIC = {"/theme.css": "theme.css", "/shell.js": "shell.js", "/login": "login.h
           "/library3d": "lib3d/index.html", "/library3d/app.js": "lib3d/app.js",
           # 아이폰·아이패드 [홈 화면에 추가] (앱처럼 전체 화면): 아이콘·매니페스트 - 로그인 전에도
           "/apple-touch-icon.png": "apple-touch-icon.png", "/icon-512.png": "icon-512.png", "/manifest.webmanifest": "manifest.webmanifest"}
+STATIC.update({"/library3d/mountain/" + n: "lib3d/mountain/" + n for n in ("mountain.bin", "spring.webp", "summer.webp", "autumn.webp", "winter.webp")})   # 바깥의 먼 산 (tools/build_mountain.js)
 PUBLIC = {"/login", "/login.js", "/theme.css", "/shell.js", "/apple-touch-icon.png", "/icon-512.png", "/manifest.webmanifest", "/healthz", "/api/auth/state", "/api/auth/login", "/api/auth/setup"}
 PAGES = {"/", "/library3d"}   # 로그인 안 했으면 로그인 화면으로 보낼 주소
 MAX_BODY = 2 * 1024 * 1024
@@ -580,6 +581,9 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
+        if name.startswith("lib3d/mountain/"):   # 주소에 판 번호가 붙으므로 오래 둔다
+            ctype = "image/webp" if name.endswith(".webp") else "application/octet-stream"
+            return self._send(200, data, ctype, extra={"Cache-Control": "private, max-age=2592000"})
         self._send(200, data, ctype)
 
     def _game_cover(self, path, mods):

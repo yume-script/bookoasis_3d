@@ -886,10 +886,10 @@
   });
   var pineTreeGeo = (function () {   // 층마다 가지를 돌려 달고(아래로 처짐) 속은 어두운 원뿔로 채운다. 높이 약 7
     var parts = [], r = rnd(577), tint = [], v = new T.Vector3();
-    var core = new T.ConeGeometry(0.95, 5.2, 9, 1, true), cu = core.attributes.uv; for (var i = 0; i < cu.count; i++) cu.setXY(i, 0.03, 0.95);
-    parts.push([core, xf(0, 1.3 + 2.6, 0)]); for (i = 0; i < core.attributes.position.count; i++) tint.push(0.34);
-    for (var k = 0; k < 15; k++) {
-      var t = k / 14, len = (1.95 - 1.68 * t) * (0.92 + r() * 0.16), n = k < 10 ? 7 : 5;
+    var core = new T.ConeGeometry(0.62, 4.9, 9, 1, true), cu = core.attributes.uv; for (var i = 0; i < cu.count; i++) cu.setXY(i, 0.03, 0.95);
+    parts.push([core, xf(0, 1.3 + 2.6, 0)]); for (i = 0; i < core.attributes.position.count; i++) tint.push(0.07);
+    for (var k = 0; k < 20; k++) {
+      var t = k / 19, len = (1.95 - 1.68 * t) * (0.92 + r() * 0.16), n = k < 14 ? 8 : 6;
       for (var b = 0; b < n; b++) {
         var g = new T.PlaneGeometry(len, len * 0.62); g.rotateX(-Math.PI / 2 + (b % 2 ? 0.55 : -0.55)); g.translate(len / 2, 0, 0); g.rotateZ(-0.38 + t * 0.62 + (r() - 0.5) * 0.16);
         parts.push([g, xf(0, 1.35 + t * 5.35 + r() * 0.12, 0, 0, (b + (k % 2) * 0.5 + r() * 0.3) / n * Math.PI * 2, 0)]);
@@ -1603,122 +1603,132 @@
       var x = r() * w, y = r() * h, l = 10 + r() * 34; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y + (r() - 0.5) * 5, x + l, y); g.stroke();
     }
   }, [26, 5]);
-  // 먼 산: 실제 입체 지형. 높이판을 만들어 빗물 침식으로 골짜기를 파고, 햇빛·그늘·숲·바위·안개를 구워 입힌 뒤 나무와 바위기둥을 세운다.
-  // 모양은 무등산을 닮은 넓고 완만한 산(평평한 정상, 오른쪽에 낮은 봉우리와 송신탑, 정상 밑의 주상절리). 계절마다 색만 다시 입힌다.
-  var MT = { W: 440, D: 190, H: 74, NX: 320, NZ: 144, TW: 1280, TH: 560 };
-  function mtNoise(seed) {   // 부드러운 값 잡음 (0~1)
-    var r = rnd(seed), P = new Float32Array(65536); for (var i = 0; i < 65536; i++) P[i] = r();
-    return function (x, y) {
-      var xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
-      var a = (yi & 255) << 8, b = ((yi + 1) & 255) << 8, c = xi & 255, d = (xi + 1) & 255;
-      return (P[a + c] * (1 - u) + P[a + d] * u) * (1 - v) + (P[b + c] * (1 - u) + P[b + d] * u) * v;
-    };
+  // 먼 산: tools/build_mountain.js가 미리 만든 지형(세 단계 침식)·계절 그림·나무 자리를 받아 세운다. 나무 약 4만 그루는 잎과 가지를 그린 판으로 한꺼번에.
+  // 모양은 무등산을 닮은 넓고 완만한 산(평평한 정상, 오른쪽에 낮은 봉우리와 송신탑, 정상 밑의 주상절리).
+  var MT_VER = 1, MT = { W: 440, D: 190, H: 76, tex: {}, at: null, meshes: null };
+  function mtNear(u, d) {   // 그 자리의 땅 높이 (그물과 같은 값)
+    var fx = Math.min(MT.nx - 1.001, Math.max(0, u * (MT.nx - 1))), fz = Math.min(MT.nz - 1.001, Math.max(0, d * (MT.nz - 1))), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, k = j * MT.nx + i, h = MT.h;
+    return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + MT.nx] * (1 - a) + h[k + MT.nx + 1] * a) * b;
   }
-  function mtSample(A, x, z) {   // 격자 값 읽기 (x·z는 0~1)
-    var fx = Math.min(MT.NX - 1.001, Math.max(0, x * (MT.NX - 1))), fz = Math.min(MT.NZ - 1.001, Math.max(0, z * (MT.NZ - 1)));
-    var i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * MT.NX + i;
-    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + MT.NX] * (1 - u) + A[k + MT.NX + 1] * u) * v;
+  function mtLoad() {
+    if (MT.loading) return; MT.loading = true;
+    fetch('library3d/mountain/mountain.bin?v=' + MT_VER).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (buf) {
+      var H = new Uint32Array(buf, 0, 4), nx = MT.nx = H[0], nz = MT.nz = H[1], n = H[2], q = new Uint16Array(buf, 16, nx * nz), h = MT.h = new Float32Array(nx * nz), i, j, k;
+      for (k = 0; k < h.length; k++) h[k] = q[k] / 65535 * 120 - 10;
+      var P = new Float32Array(nx * nz * 3), U = new Float32Array(nx * nz * 2), I = new Uint32Array((nx - 1) * (nz - 1) * 6), o = 0;
+      for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) { k = j * nx + i; P[k * 3] = MT.W / 2 - i / (nx - 1) * MT.W; P[k * 3 + 1] = h[k]; P[k * 3 + 2] = j / (nz - 1) * MT.D; U[k * 2] = i / (nx - 1); U[k * 2 + 1] = 1 - j / (nz - 1); }   // 산을 바라보면 왼쪽이 +x
+      for (j = 0; j < nz - 1; j++) for (i = 0; i < nx - 1; i++) { k = j * nx + i; I[o++] = k; I[o++] = k + nx; I[o++] = k + 1; I[o++] = k + 1; I[o++] = k + nx; I[o++] = k + nx + 1; }
+      var g = MT.geo = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setIndex(new T.BufferAttribute(I, 1)); g.computeBoundingSphere(); g.userData.shared = true;
+      var off = 16 + nx * nz * 2, D16 = new DataView(buf, off), B = new Uint8Array(buf, off), sets = MT.sets = [[], [], [], [], [], [], []];
+      for (k = 0; k < n; k++) { o = k * 8; var t = { u: D16.getUint16(o, true) / 65535, d: D16.getUint16(o + 2, true) / 65535, s: B[o + 4] / 255 * 8, l: B[o + 5] / 255 * 1.8, t: B[o + 7] / 255 }; t.y = mtNear(t.u, t.d); sets[Math.min(6, B[o + 6])].push(t); }
+      mtPlace();
+    }).catch(function (e) { MT.loading = false; console.warn('3D 서재 산:', e); });
   }
-  var MT_CREST = [[0, 0.05], [0.1, 0.2], [0.2, 0.4], [0.3, 0.64], [0.38, 0.86], [0.45, 0.97], [0.53, 1], [0.6, 0.95], [0.66, 0.83], [0.72, 0.7], [0.78, 0.74], [0.82, 0.79], [0.87, 0.66], [0.94, 0.34], [1, 0.05]];
-  function mtCrest(u) {
-    for (var i = 1; i < MT_CREST.length - 1 && u > MT_CREST[i][0]; i++);
-    var a = MT_CREST[i - 1], b = MT_CREST[i], k = Math.min(1, Math.max(0, (u - a[0]) / (b[0] - a[0]))); k = k * k * (3 - 2 * k) * 0.5 + k * 0.5;
-    return a[1] + (b[1] - a[1]) * k;
-  }
-  function mtBuild() {   // 지형 (한 번만): 높이·그림자·오목한 정도
-    if (MT.h) return MT;
-    var NX = MT.NX, NZ = MT.NZ, N = NX * NZ, h = new Float32Array(N), n1 = mtNoise(173), n2 = mtNoise(911), r = rnd(4177), i, j, k;
-    var cx = MT.W / (NX - 1), cz = MT.D / (NZ - 1);
-    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) {
-      var u = i / (NX - 1), d = j / (NZ - 1), x = u * MT.W, z = d * MT.D;
-      var wx = x + (n1(x / 34, z / 34) - 0.5) * 26, wz = z + (n2(x / 34, z / 34) - 0.5) * 26;
-      var dc = 0.66 + (n1(x / 60, 7.3) - 0.5) * 0.16, t = d / dc;
-      var base = mtCrest(u) * (t < 1 ? Math.pow(t, 1.3) : 1 - Math.pow((d - dc) / (1 - dc), 1.4) * 0.7);
-      var rg = 0, am = 0.5, f = 1 / 42;   // 갈라지는 능선 (비탈을 따라 길게)
-      for (k = 0; k < 5; k++) { rg += am * (1 - Math.abs(2 * n1(wx * f + k * 17, wz * f * 0.62 + k * 9) - 1)); am *= 0.5; f *= 2.03; }
-      var edge = Math.min(1, d * 7) * Math.min(1, u * 8) * Math.min(1, (1 - u) * 8), mid = Math.min(1, base * 1.6) * (1.12 - 0.72 * Math.pow(Math.min(1, t), 6));
-      h[j * NX + i] = edge * (MT.H * base + (rg - 0.62) * 34 * mid + n2(x / 26, z / 22) * 11 * (1 - base));
+  function mtTexture(season) {   // 계절 그림 (받는 동안은 앞의 그림을 그대로 둔다)
+    if (!MT.tex[season]) {
+      var t = MT.tex[season] = new T.TextureLoader().load('library3d/mountain/' + season + '.webp?v=' + MT_VER, function () { t.ready = true; if (MT.season === season) mtPaint(season); });
+      t.encoding = T.sRGBEncoding; t.anisotropy = 8;
     }
-    // 빗물 침식: 물방울이 비탈을 따라 흙을 깎아 나르며 골짜기를 만든다
-    for (var q = 0; q < 42000; q++) {
-      var px = 2 + r() * (NX - 5), pz = 2 + r() * (NZ - 5), dx = 0, dz = 0, sp = 1, wa = 1, sed = 0;
-      for (var s = 0; s < 34; s++) {
-        i = px | 0; j = pz | 0; var a = px - i, b = pz - j; k = j * NX + i;
-        var h00 = h[k], h10 = h[k + 1], h01 = h[k + NX], h11 = h[k + NX + 1];
-        var gx = (h10 - h00) * (1 - b) + (h11 - h01) * b, gz = (h01 - h00) * (1 - a) + (h11 - h10) * a;
-        var h0 = h00 * (1 - a) * (1 - b) + h10 * a * (1 - b) + h01 * (1 - a) * b + h11 * a * b;
-        dx = dx * 0.12 - gx * 0.88; dz = dz * 0.12 - gz * 0.88; var l = Math.hypot(dx, dz); if (l < 1e-5) break; dx /= l; dz /= l;
-        px += dx; pz += dz; if (px < 2 || pz < 2 || px > NX - 4 || pz > NZ - 4) break;
-        var i2 = px | 0, j2 = pz | 0, a2 = px - i2, b2 = pz - j2, k2 = j2 * NX + i2;
-        var dh = h[k2] * (1 - a2) * (1 - b2) + h[k2 + 1] * a2 * (1 - b2) + h[k2 + NX] * (1 - a2) * b2 + h[k2 + NX + 1] * a2 * b2 - h0;
-        var cap = Math.max(-dh, 0.02) * sp * wa * 2.2;
-        if (sed > cap || dh > 0) {
-          var dep = dh > 0 ? Math.min(dh, sed) : (sed - cap) * 0.25; sed -= dep;
-          h[k] += dep * (1 - a) * (1 - b); h[k + 1] += dep * a * (1 - b); h[k + NX] += dep * (1 - a) * b; h[k + NX + 1] += dep * a * b;
-        } else {
-          var er = Math.min((cap - sed) * 0.26, -dh); sed += er; er *= 0.0999;   // 둘레 아홉 칸을 고루 깎아 뾰족한 구멍이 생기지 않게
-          for (var jj = -1; jj < 2; jj++) for (var ii = -1; ii < 2; ii++) h[k + jj * NX + ii] -= er * (ii && jj ? 0.7 : ii || jj ? 1.2 : 2.4);
+    return MT.tex[season];
+  }
+  // 나무 그림: 밝기만 그린다(색은 나무마다 입힘). 0~2 활엽수, 3~5 침엽수. 겨울 활엽수는 잔가지만
+  function treeSprite(kind, bare) {
+    var w = 160, h = 192, c = document.createElement('canvas'), r = rnd(701 + kind * 37), i, k; c.width = w; c.height = h;
+    var g = c.getContext('2d'), gray = function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return 'rgb(' + v + ',' + v + ',' + v + ')'; };
+    if (kind < 3 && bare) {
+      g.fillStyle = 'rgba(120,120,120,0.45)'; for (i = 0; i < 40; i++) { var ba = r() * 6.28, bd = Math.sqrt(r()); g.beginPath(); g.arc(w / 2 + Math.cos(ba) * bd * 50, 78 + Math.sin(ba) * bd * 52, 16, 0, 6.3); g.fill(); }
+      var branch = function (x, y, a, l, wd, n) { var x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l; g.strokeStyle = gray(120 + (4 - n) * 24 + r() * 40 - (x2 - w / 2) * 0.5); g.lineWidth = wd; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); if (n) for (var m = 0; m < (n > 3 ? 4 : 3); m++) branch(x + (x2 - x) * (0.55 + r() * 0.45), y + (y2 - y) * (0.55 + r() * 0.45), a + (r() - 0.5) * 1.7, l * (0.62 + r() * 0.2), wd * 0.6, n - 1); };
+      branch(w / 2, h, -Math.PI / 2, 62, 8, 5);
+    } else if (kind < 3) {
+      g.fillStyle = gray(70); g.fillRect(w / 2 - 4, h * 0.7, 8, h * 0.3);
+      var bl = [], nb = [46, 40, 56][kind], rx = [52, 58, 44][kind], ry = [58, 46, 70][kind], cy = [82, 96, 80][kind];   // 둥근 나무, 옆으로 퍼진 나무, 키 큰 나무
+      for (i = 0; i < nb; i++) { var a = r() * 6.28, d = Math.sqrt(r()) * 0.86 * (0.9 + 0.1 * Math.sin(a * 5 + kind)); bl.push([w / 2 + Math.cos(a) * d * rx, cy + Math.sin(a) * d * ry, (0.15 + r() * 0.13) * rx]); }
+      bl.push([w / 2, cy + ry * 0.12, rx * 0.66]); bl.sort(function (p, q) { return q[1] - p[1]; });   // 아래 뭉치부터 그려 위가 겹치게
+      bl.forEach(function (b) {
+        g.fillStyle = gray(66); g.beginPath(); g.arc(b[0], b[1] + 2, b[2] * 0.94, 0, 6.3); g.fill();
+        for (k = 0; k < b[2] * 11; k++) {
+          var a2 = r() * 6.28, d2 = Math.sqrt(r()), px = Math.cos(a2) * d2, py = Math.sin(a2) * d2, z = Math.sqrt(Math.max(0, 1 - d2 * d2)), li = Math.max(0, -px * 0.58 - py * 0.64 + z * 0.4), all = -(b[1] - cy) / ry * 0.3 - (b[0] - w / 2) / rx * 0.26;
+          g.fillStyle = gray(84 + li * 88 + all * 150 + (r() - 0.5) * 50); g.save(); g.translate(b[0] + px * b[2] * 1.06, b[1] + py * b[2] * 1.06); g.rotate(r() * 3.1); g.beginPath(); g.ellipse(0, 0, 2.7, 1.5, 0, 0, 6.3); g.fill(); g.restore();
         }
-        sp = Math.sqrt(Math.max(0.05, sp * sp - dh * 0.6)); wa *= 0.97;
+      });
+    } else {   // 침엽수: 층층이 처진 가지 (전나무, 좁은 가문비, 소나무)
+      g.fillStyle = gray(70); g.fillRect(w / 2 - 3, h * 0.6, 6, h * 0.4);
+      var ln = [17, 22, 9][kind - 3], half = [54, 36, 58][kind - 3], y0 = [6, 3, 14][kind - 3], y1 = [178, 184, 128][kind - 3];
+      for (i = ln; i >= 0; i--) {
+        var f = i / ln, yy = y0 + (y1 - y0) * f, hw = kind === 5 ? half * (0.45 + 0.55 * Math.sin(Math.min(1, f * 1.15) * 2.4)) : half * (0.06 + 0.94 * Math.pow(f, 0.88)), drop = kind === 5 ? 4 : 9 + f * 9;
+        for (k = 0; k < 30 + hw * 6; k++) {
+          var q = r() * 2 - 1, e = Math.abs(q), jag = 0.82 + 0.18 * Math.sin(q * 17 + i * 2.1), X = w / 2 + q * hw * jag, Y = yy + e * drop + (r() - 0.5) * (kind === 5 ? 15 : 9), v = 92 - q * 48 - (Y - yy - e * drop) * 5 + (r() - 0.5) * 60 + (1 - f) * 22;
+          g.strokeStyle = gray(v); g.lineWidth = 1.6 + r() * 1.2; g.beginPath(); g.moveTo(X, Y); g.lineTo(X + (q < 0 ? -1 : 1) * (3 + r() * 5), Y + 2 + r() * 5); g.stroke();
+        }
       }
     }
-    // 햇빛이 가려진 곳, 둘레보다 오목한 정도
-    var sh = new Float32Array(N), cv = new Float32Array(N), S = MT.sun = new T.Vector3(0.7, 0.5, -0.5).normalize();
-    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) {
-      k = j * NX + i; var occ = 0;
-      for (s = 1; s < 22; s++) { var t2 = s * 2.2, ix = Math.round(i + S.x * t2 / cx), iz = Math.round(j + S.z * t2 / cz); if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ) break; occ = Math.max(occ, (h[iz * NX + ix] - h[k] - S.y * t2) / (1 + t2 * 0.08)); }
-      sh[k] = 1 - Math.min(1, occ / 1.6);
-      var sum = 0, c = 0; for (jj = -4; jj <= 4; jj += 2) for (ii = -4; ii <= 4; ii += 2) { var jn = j + jj, inn = i + ii; if (jn >= 0 && inn >= 0 && jn < NZ && inn < NX) { sum += h[jn * NX + inn]; c++; } }
-      cv[k] = h[k] - sum / c;
-    }
-    MT.h = h; MT.sh = sh; MT.cv = cv; MT.n1 = n1; MT.n2 = n2;
-    var g = MT.geo = new T.PlaneGeometry(MT.W, MT.D, NX - 1, NZ - 1), P = g.attributes.position, U = g.attributes.uv;
-    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) { k = j * NX + i; P.setXYZ(k, MT.W / 2 - i * cx, h[k], j * cz); U.setXY(k, i / (NX - 1), 1 - j / (NZ - 1)); }   // 산을 바라보면 왼쪽이 +x
-    var ix2 = g.index.array; for (k = 0; k < ix2.length; k += 3) { var sw = ix2[k]; ix2[k] = ix2[k + 1]; ix2[k + 1] = sw; }
-    g.computeBoundingSphere(); g.userData.shared = true;
-    return MT;
+    var im = g.getImageData(0, 0, w, h).data, D = new Uint8Array(w * h * 4);   // 투명한 곳도 어두운 잎색으로 채워 테두리가 희거나 검게 번지지 않게
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) { k = (y * w + x) * 4; o2 = ((h - 1 - y) * w + x) * 4; var al = im[k + 3]; D[o2] = D[o2 + 1] = D[o2 + 2] = al > 30 ? im[k] : 84; D[o2 + 3] = al; }
+    var t = new T.DataTexture(D, w, h, T.RGBAFormat); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.encoding = T.sRGBEncoding; t.anisotropy = 4; t.needsUpdate = true;
+    return t;
   }
-  function mtLight(u, d) {   // 그 자리의 밝기(햇빛 a, 하늘빛 b)와 기울기
-    var e = 1 / (MT.NX - 1), f = 1 / (MT.NZ - 1);
-    var gx = (mtSample(MT.h, u + e, d) - mtSample(MT.h, u - e, d)) / (2 * MT.W * e), gz = (mtSample(MT.h, u, d + f) - mtSample(MT.h, u, d - f)) / (2 * MT.D * f);
-    var l = 1 / Math.sqrt(1 + gx * gx + gz * gz), S = MT.sun;   // 여기서는 u가 커지는 쪽이 햇빛의 +x (그림자 계산과 같은 방향)
-    return { up: l, sun: Math.max(0, (-gx * S.x + S.y - gz * S.z) * l) * mtSample(MT.sh, u, d), cv: mtSample(MT.cv, u, d) };
-  }
-  function mtHaze(d) { return 0.08 + d * 0.32; }
-  var MT_PAL = {   // 숲 색 여럿, 정상 풀밭, 바위
-    spring: { f: [0x4c6a34, 0x67853f, 0x3b5530, 0x7f9a4c], g: 0x8d9558, r: 0x8a8378 },
-    summer: { f: [0x2f4c26, 0x40602c, 0x274122, 0x527036], g: 0x71854a, r: 0x857e73 },
-    autumn: { f: [0x8c4a24, 0xa8702f, 0x5d5a2e, 0x7a3522], g: 0xa8935c, r: 0x857c70 },
-    winter: { f: [0x5d534b, 0x6d625a, 0x3c473a, 0x52493f], g: 0x9a8d74, r: 0x77736f }
+  var o2 = 0;
+  var MT_PAL = {   // 활엽수 색 여럿, 바위
+    spring: { f: [0x6f8f45, 0x87a452, 0x5b7c3f, 0x9ab565], r: 0x978f83 },
+    summer: { f: [0x466a30, 0x557a38, 0x3b5c2b, 0x688a44], r: 0x958d80 },
+    autumn: { f: [0xb5642c, 0xc98a35, 0x7d7a3a, 0xa3452a], r: 0x938979 },
+    winter: { f: [0x8a7a6c, 0x97887a, 0x7a6b5f, 0x85766b], r: 0x85807b }
   };
   var MT_HAZE = lin(0xb3c5d6), MT_SNOW = lin(0xf1f5fa);
-  var mountCache = {};
-  function mountainTex(season) {
-    if (mountCache[season]) return mountCache[season];
-    mtBuild();
-    var pal = MT_PAL[season] || MT_PAL.summer, F = pal.f.map(lin), G = lin(pal.g), R = lin(pal.r), winter = season === 'winter', n1 = MT.n1, n2 = MT.n2;
-    var enc = new Uint8Array(1025); for (var e = 0; e < 1025; e++) enc[e] = Math.round(255 * Math.pow(e / 1024, 1 / 2.2));
-    var t = canvasTex(MT.TW, MT.TH, function (g, w, h) {
-      var im = g.createImageData(w, h), D = im.data;
-      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-        var u = x / (w - 1), d = y / (h - 1), X = u * MT.W, Z = d * MT.D, hh = mtSample(MT.h, u, d) / MT.H, L = mtLight(u, d);
-        var big = n1(X / 13, Z / 13), mid = n2(X / 4.2, Z / 4.2), fine = n1(X / 1.15, Z / 1.15), tiny = n2(X / 0.55, Z / 0.55);
-        var pick = big * 0.6 + mid * 0.4 + (fine - 0.5) * 0.5, c1 = F[pick < 0.42 ? 2 : pick < 0.54 ? 0 : pick < 0.66 ? 1 : 3];
-        var grass = Math.min(1, Math.max(0, (hh - 0.8 + (big - 0.5) * 0.3) * 7)) * 0.85;
-        var rock = Math.min(1, Math.max(0, (0.72 - L.up + (mid - 0.5) * 0.16 + Math.max(0, hh - 0.6) * 0.12) * 9));
-        var tex = 0.55 + fine * 0.6 + tiny * 0.3, cr = c1.r * tex, cg = c1.g * tex, cb = c1.b * tex;
-        cr += (G.r * (0.8 + fine * 0.4) - cr) * grass; cg += (G.g * (0.8 + fine * 0.4) - cg) * grass; cb += (G.b * (0.8 + fine * 0.4) - cb) * grass;
-        var rk = 0.6 + n1(X / 0.8, Z / 5) * 0.7; cr += (R.r * rk - cr) * rock; cg += (R.g * rk - cg) * rock; cb += (R.b * rk - cb) * rock;
-        if (winter) { var sn = Math.min(1, Math.max(0, (hh - 0.42 + (big - 0.5) * 0.35 - L.cv * 0.07 + (L.up - 0.8) * 1.1) * 3)) * (0.55 + 0.45 * fine) * (1 - rock * 0.7) + (1 - hh) * 0.12 * tiny; cr += (MT_SNOW.r - cr) * sn; cg += (MT_SNOW.g - cg) * sn; cb += (MT_SNOW.b - cb) * sn; }
-        var ao = Math.min(1.12, Math.max(0.45, 0.92 + L.cv * 0.13)), sun = L.sun * 1.35 * ao, sky = 0.34 * ao, hz = mtHaze(d);
-        cr = cr * (sun * 1.06 + sky * 0.85); cg = cg * (sun + sky); cb = cb * (sun * 0.86 + sky * 1.3);
-        var o = (y * w + x) * 4;
-        D[o] = enc[Math.min(1024, (cr + (MT_HAZE.r - cr) * hz) * 1024) | 0]; D[o + 1] = enc[Math.min(1024, (cg + (MT_HAZE.g - cg) * hz) * 1024) | 0]; D[o + 2] = enc[Math.min(1024, (cb + (MT_HAZE.b - cb) * hz) * 1024) | 0]; D[o + 3] = 255;
-      }
-      g.putImageData(im, 0, 0);
+  function mtRockShader(m) {   // 가파른 바위 면: 위에서 내려다본 그림은 늘어나므로 높이를 따라 결·틈·층을 더한다
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMP;\nfloat mH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mH(i), mH(i + vec2(1.0, 0.0)), f.x), mix(mH(i + vec2(0.0, 1.0)), mH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 mD = normalize(cross(dFdx(vMP), dFdy(vMP)));\nfloat mS = smoothstep(0.24, 0.5, 1.0 - abs(mD.y));\nif (mS > 0.0) {\n  vec2 q = vec2(vMP.x + vMP.z * 0.7, vMP.y);\n  float w = mN(q * 0.35) * 2.2, big = mN(q * vec2(0.55, 0.16) + w), mid = mN(q * vec2(1.7, 0.5) + w), fin = mN(q * vec2(4.5, 2.4));\n  float cr = smoothstep(0.0, 0.09, abs(big - 0.5)) * smoothstep(0.0, 0.13, abs(mid - 0.5)), st = 0.5 + 0.5 * sin(vMP.y * 3.1 + w * 4.0);\n  float k = (0.62 + 0.38 * cr) * (0.74 + 0.36 * mid + 0.24 * fin) * (0.9 + 0.12 * st);\n  diffuseColor.rgb *= mix(vec3(1.0), vec3(k * 0.98, k * 0.95, k * 0.9), mS);\n}');
+    };
+  }
+  function mtPlace() {   // 지금 층의 바깥에 산을 세운다
+    var A = MT.at; if (!A || !MT.geo) return;
+    if (!MT.sprites) {
+      mtRockShader(CAMP.fuji); CAMP.fuji.needsUpdate = true;
+      MT.sprites = [0, 1, 2, 3, 4, 5].map(function (k) { return treeSprite(k, false); });
+      CAMP.mtTree.forEach(function (m, k) { m.map = MT.sprites[k]; m.needsUpdate = true; });
+      var card = MT.card = new T.PlaneGeometry(0.84, 1); card.translate(0, 0.5, 0); card.userData.shared = true;
+      var col = new T.CylinderGeometry(0.9, 1, 1, 6); col.translate(0, 0.5, 0); MT.col = mtShade(col, 0.5);
+    }
+    function put(m) { m.position.set(0, A.y, A.z); A.parent.add(m); return m; }
+    var land = put(new T.Mesh(MT.geo, CAMP.fuji)), M4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), v = new T.Vector3(), sc = new T.Vector3();
+    var inst = MT.sets.map(function (list, kind) {
+      var rock = kind === 6, im = new T.InstancedMesh(rock ? MT.col : MT.card, rock ? CAMP.mtRock : CAMP.mtTree[kind], list.length); im.frustumCulled = false;
+      list.forEach(function (t, i) {
+        var x = MT.W / 2 - t.u * MT.W, z = t.d * MT.D;
+        q.setFromAxisAngle(up, rock ? t.t * 1.04 : Math.atan2(-x * 0.8, -(z + 45)) + (t.t - 0.5) * 0.5);   // 나무 판은 캠핑장 쪽을 본다
+        if (rock) sc.set(0.3 + t.t * 0.2, t.s + 0.8, 0.3 + t.t * 0.2); else sc.set(t.s * (0.9 + t.t * 0.25) * (i % 2 ? 1 : 0.94), t.s * 1.12, 1);
+        im.setMatrixAt(i, M4.compose(v.set(x, t.y - (rock ? 0.8 : t.s * 0.06), z), q, sc));
+      });
+      return put(im);
     });
-    mountCache[season] = t;
-    return t;
+    MT.meshes = [land].concat(inst); MT.inst = inst; MT.shown = null; MT.meshes.forEach(function (m) { m.visible = false; });
+    [[0.815, 9], [0.826, 6.5]].forEach(function (a) {   // 오른쪽 봉우리의 송신탑
+      var best = 0, bd = 0; for (var d = 0.3; d < 0.9; d += 0.01) { var hh = mtNear(a[0], d); if (hh > best) { best = hh; bd = d; } }
+      var m = put(new T.Mesh(new T.CylinderGeometry(0.1, 0.3, a[1], 5), CAMP.mast)); m.position.set(MT.W / 2 - a[0] * MT.W, A.y + best + a[1] / 2 - 0.3, A.z + bd * MT.D);
+    });
+    mtPaint(MT.season);
+  }
+  function mtPaint(season) {   // 계절 색: 땅 그림 + 나무마다 조금씩 다른 색에 그 자리의 햇빛과 안개
+    MT.season = season; var tx = mtTexture(season);
+    if (!MT.inst || !tx.ready || MT.shown === season) return;
+    MT.shown = season; CAMP.fuji.map = tx; CAMP.fuji.needsUpdate = true;
+    var winter = season === 'winter', pal = MT_PAL[season] || MT_PAL.summer, F = pal.f.map(lin), R = lin(pal.r), pine = [lin(0x4a6638), lin(0x52703f), lin(0x647a42)], blossom = lin(0xf0c9d2), c = new T.Color();
+    if (winter && !MT.bare) MT.bare = [0, 1, 2].map(function (k) { return treeSprite(k, true); });
+    [0, 1, 2].forEach(function (k) { CAMP.mtTree[k].map = winter ? MT.bare[k] : MT.sprites[k]; });
+    MT.inst.forEach(function (im, kind) {
+      MT.sets[kind].forEach(function (t, i) {
+        var j = ((i * 7919) % 101) / 100;   // 나무마다 고정된 흔들림
+        if (kind === 6) c.copy(R).multiplyScalar(0.6 + j * 0.5);
+        else if (kind > 2) c.copy(pine[kind - 3]).multiplyScalar(1.9 + j * 0.8);
+        else { c.copy(F[Math.floor((t.t * 0.8 + j * 0.32) * 3.99) % 4]).lerp(F[Math.floor(j * 3.99)], 0.3).multiplyScalar(1.6 + j * 0.8); if (season === 'spring' && j > 0.93 && t.y < MT.H * 0.4) c.copy(blossom).multiplyScalar(1.4); }
+        if (winter) c.lerp(MT_SNOW, kind === 6 ? 0.12 : Math.min(0.7, Math.max(0.05, t.y / MT.H * 1.1 - 0.2)) * (0.45 + j * 0.55));
+        c.multiplyScalar(t.l * 0.95).lerp(MT_HAZE, 0.06 + t.d * 0.27); im.setColorAt(i, c);
+      });
+      im.instanceColor.needsUpdate = true;
+    });
+    MT.meshes.forEach(function (m) { m.visible = true; });
   }
   function mtShade(g, lo, round) {   // 나무 모양에 구운 명암 (아래·오른쪽이 어둡게)
     if (g.index) g = g.toNonIndexed();
@@ -1728,59 +1738,6 @@
     for (var i = 0; i < P.count; i++) { var v = lo + (1 - lo) * (P.getY(i) - y0) / (y1 - y0); v *= 0.72 + 0.5 * Math.max(0, N.getX(i) * 0.7 + N.getY(i) * 0.5 - N.getZ(i) * 0.5); C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = v; }
     g.setAttribute('color', new T.BufferAttribute(C, 3)); g.userData.shared = true;
     return g;
-  }
-  function mtForest() {   // 산비탈의 나무와 정상 밑 바위기둥 (자리는 한 번만 정한다)
-    if (MT.trees) return MT.trees;
-    var r = rnd(6151), sets = [[], [], [], []], u, d;
-    for (var q = 0; q < 30000 && sets[0].length + sets[1].length + sets[3].length < 12500; q++) {
-      u = 0.03 + r() * 0.94; d = 0.02 + Math.pow(r(), 1.25) * 0.68;
-      var hh = mtSample(MT.h, u, d), L = mtLight(u, d), a = hh / MT.H;
-      if (L.up < 0.66 || a > 0.9 || r() < (a - 0.45) * 2) continue;
-      sets[r() < 0.34 ? 1 : d < 0.13 ? 3 : 0].push({ u: u, d: d, y: hh, s: (0.85 + r() * 0.85) * (1 - a * 0.35), L: L, t: r(), p: MT.n1(u * MT.W / 13, d * MT.D / 13) });
-    }
-    [[0.4, 0.455], [0.475, 0.56], [0.585, 0.64], [0.795, 0.835]].forEach(function (b) {   // 주상절리: 정상 바로 아래에 무리 지어 선 돌기둥
-      for (u = b[0]; u < b[1]; u += (0.8 + r() * 0.7) / MT.W) {
-        var top = 0.3, best = 0; for (d = 0.3; d < 0.85; d += 0.01) { var v = mtSample(MT.h, u, d); if (v > best) { best = v; top = d; } }
-        for (var k = 0; k < 2; k++) { if (r() < 0.16) continue; var dd = top - 0.055 - k * 0.012 - r() * 0.012; sets[2].push({ u: u, d: dd, y: mtSample(MT.h, u, dd) - 1, s: 0.42 + r() * 0.3, H: (2 + r() * 2.4) * (k ? 0.7 : 1), L: mtLight(u, dd), t: r(), p: 0 }); }
-      }
-    });
-    function broad(det) {   // 울퉁불퉁한 활엽수 머리
-      var g = new T.IcosahedronGeometry(1, det), bp = g.attributes.position, j = mtNoise(77);
-      for (var i = 0; i < bp.count; i++) { var m = 0.8 + 0.42 * j(bp.getX(i) * 2.3 + 9, bp.getY(i) * 2.3 + bp.getZ(i) * 3.1 + 20); bp.setXYZ(i, bp.getX(i) * m, bp.getY(i) * m * 0.95 + 0.55, bp.getZ(i) * m); }
-      return g;
-    }
-    var con = new T.ConeGeometry(0.62, 3, 7, 1, true); con.translate(0, 1.3, 0);
-    var col = new T.CylinderGeometry(0.92, 1, 1, 6); col.translate(0, 0.5, 0);
-    MT.trees = [[mtShade(broad(0), 0.4, true), sets[0]], [mtShade(con, 0.4, true), sets[1]], [mtShade(col, 0.5), sets[2]], [mtShade(broad(1), 0.4, true), sets[3]]];
-    return MT.trees;
-  }
-  function mtPaintTrees(im, kind, season) {   // 계절 색: 나무마다 조금씩 다르게, 그 자리의 햇빛과 안개를 그대로
-    var pal = MT_PAL[season] || MT_PAL.summer, F = pal.f.map(lin), R = lin(pal.r), pine = [lin(0x2c4630), lin(0x36523a)], winter = season === 'winter', c = new T.Color();
-    var blossom = lin(0xe6bcc6);
-    MT.trees[kind][1].forEach(function (o, i) {
-      if (kind === 2) c.copy(R).multiplyScalar(0.55 + o.t * 0.4);
-      else if (kind === 1) c.copy(pine[o.t < 0.5 ? 0 : 1]);
-      else { c.copy(F[Math.floor((o.p * 0.75 + o.t * 0.5) * 3.2) % 4]).multiplyScalar(0.95 + o.t * 0.5); if (season === 'spring' && o.t > 0.93 && o.y < MT.H * 0.35) c.copy(blossom); }
-      if (winter) c.lerp(MT_SNOW, kind === 2 ? 0.15 : Math.min(0.75, Math.max(0.06, o.y / MT.H * 1.1 - 0.2)) * (0.5 + o.t * 0.5));
-      var l = o.L.sun * 1.5 + 0.42, hz = mtHaze(o.d);
-      c.multiplyScalar(l).lerp(MT_HAZE, hz); im.setColorAt(i, c);
-    });
-    im.instanceColor.needsUpdate = true;
-  }
-  function addMountain(add, y, z, season) {
-    mtBuild(); mtForest();
-    add(new T.Mesh(MT.geo, CAMP.fuji), 0, y, z);
-    var q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), m = new T.Matrix4(), v = new T.Vector3(), sc = new T.Vector3();
-    MT.inst = MT.trees.map(function (tr, kind) {
-      var im = new T.InstancedMesh(tr[0], CAMP.fujiTree, tr[1].length); im.frustumCulled = false;
-      tr[1].forEach(function (o, i) { q.setFromAxisAngle(up, kind === 1 ? o.t * 6.28 : (o.t - 0.5) * 0.9); v.set(MT.W / 2 - o.u * MT.W, o.y - 0.25, o.d * MT.D); if (kind === 2) sc.set(o.s, o.H, o.s); else sc.setScalar(o.s); im.setMatrixAt(i, m.compose(v, q, sc)); });
-      mtPaintTrees(im, kind, season); add(im, 0, y, z); return im;
-    });
-    MT.season = season;
-    [[0.815, 9], [0.826, 6.5]].forEach(function (a) {   // 오른쪽 봉우리의 송신탑
-      var best = 0, bd = 0; for (var d = 0.3; d < 0.9; d += 0.01) { var hh = mtSample(MT.h, a[0], d); if (hh > best) { best = hh; bd = d; } }
-      add(new T.Mesh(new T.CylinderGeometry(0.1, 0.3, a[1], 5), CAMP.mast), MT.W / 2 - a[0] * MT.W, y + best + a[1] / 2 - 0.3, z + bd * MT.D);
-    });
   }
   var flareTex = canvasTex(128, 128, function (g, w, h) {   // 랜턴 불빛 (가운데 빛 + 가는 빛줄기)
     g.clearRect(0, 0, w, h);
@@ -1870,8 +1827,9 @@
     chair: new T.MeshStandardMaterial({ color: 0x4a5a48, roughness: 0.9 }),
     cooler: new T.MeshStandardMaterial({ color: 0xd9e4ea, roughness: 0.6 }),
     lot: new T.MeshStandardMaterial({ color: 0x77736c, roughness: 1 }),
-    fuji: new T.MeshBasicMaterial({ color: 0xffffff, fog: false }),   // 그림은 계절이 정해질 때 mountainTex()가
-    fujiTree: new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
+    fuji: new T.MeshBasicMaterial({ color: 0xffffff, fog: false }),   // 그림은 계절이 정해질 때 mtPaint()가
+    mtTree: [0, 1, 2, 3, 4, 5].map(function () { return new T.MeshBasicMaterial({ color: 0xffffff, fog: false, alphaTest: 0.38, side: T.DoubleSide }); }),   // 그림은 treeSprite()
+    mtRock: new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
     mast: new T.MeshBasicMaterial({ color: 0x6d747c, fog: false }),
     flare: new T.SpriteMaterial({ map: flareTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
   };
@@ -1900,9 +1858,8 @@
     [0x7d8466, 0xb58a55, 0x3f566e].forEach(function (c, i) { tint(CAMP.sling[i], c); }); CAMP.shade.opacity = night ? 0.28 : dusk ? 0.4 : grey ? 0.3 : 0.55;
     CAMP.lamp.emissive.setHex(lit ? 0xffc46a : 0x000000);
     CAMP.flare.opacity = night ? 0.7 : dusk ? 0.35 : 0;
-    CAMP.fuji.color.setHex(night ? 0x1b2340 : dusk ? 0xd89a8c : grey ? 0xb4bac2 : 0xffffff); CAMP.fujiTree.color.copy(CAMP.fuji.color); CAMP.mast.color.setHex(0x6d747c).multiply(CAMP.fuji.color);
-    if (MT.inst && MT.season !== o.season) { MT.season = o.season; MT.inst.forEach(function (im, k) { mtPaintTrees(im, k, o.season); }); }
-    var mt = mountainTex(o.season); if (CAMP.fuji.map !== mt) { CAMP.fuji.map = mt; CAMP.fuji.needsUpdate = true; }
+    CAMP.fuji.color.setHex(night ? 0x1b2340 : dusk ? 0xd89a8c : grey ? 0xb4bac2 : 0xffffff); CAMP.mtTree.concat(CAMP.mtRock).forEach(function (m) { m.color.copy(CAMP.fuji.color); }); CAMP.mast.color.setHex(0x6d747c).multiply(CAMP.fuji.color);
+    mtPaint(o.season);
     [CAMP.bank, CAMP.wood, CAMP.dirt, CAMP.canopy, CAMP.stone, CAMP.hammock, CAMP.chair, CAMP.cooler].concat(CAMP.tent, CAMP.pine).forEach(function (m) { m.envMapIntensity = envOut; });
     if (campFx) { campFx.night = night ? 1 : dusk ? 0.6 : grey ? 0.4 : 0.25; campFx.dark = night; }
     BIRD.mats.forEach(function (m) { m.color.setScalar(Math.max(0.35, f)); m.envMapIntensity = envOut; });
@@ -1946,7 +1903,7 @@
       });
     });
     // 먼 산 (경치 원통 너머까지 이어지는 입체 지형) + 캠핑장 뒤 침엽수 숲
-    addMountain(add, gy - 0.6, campZ1 + 11, (OUT || resolveOutside()).season);
+    MT.at = { parent: parent, y: gy - 0.6, z: campZ1 + 11 }; MT.season = (OUT || resolveOutside()).season; MT.inst = null; mtLoad(); mtPlace();
     var pines = [];   // [x, z, 크기, 색, 돌림]
     function pine(x, z, s) { pines.push([x, z, s * (0.8 + r() * 0.2), Math.floor(r() * 3), r() * 6]); }
     for (var fx = -SCENE_R + 10; fx < SCENE_R - 10; fx += 3.2 + r() * 2.5) pine(fx, campZ1 + 13 + r() * 10, 1.3 + r() * 1.5);
@@ -2226,6 +2183,7 @@
     warm: { hip: 0.53, sp: [0, 0.88, 0.42], ua: [0.12, -0.68, 0.72], fa: [-0.12, 0.12, 1], b: { fa: [-0.26, 0.2, 0.95] }, w: 3.4 },
     guitar: { hip: 0.53, sp: [0, 0.99, 0.08], ua: [[0.5, -0.72, 0.42], [-0.6, -0.7, 0.3]], fa: [[0.25, 0.55, 0.72], [0.72, -0.12, 0.62]], b: { ua: [[0.5, -0.72, 0.42], [-0.6, -0.7, 0.3]], fa: [[0.25, 0.55, 0.72], [0.62, -0.42, 0.62]] }, w: 0.62, prop: 'guitar' },
     book: { hip: 0.53, sp: [0, 1, -0.16], ua: [0.12, -0.86, 0.46], fa: [-0.3, 0.42, 0.85], b: { fa: [-0.28, 0.45, 0.85] }, w: 6, look: 'read', prop: 'book' },
+    desk: { hip: 0.53, sp: [0, 0.94, 0.3], ua: [0.3, -0.76, 0.56], fa: [-0.42, -0.1, 0.9], b: { ua: [[0.3, -0.76, 0.56], [-0.28, -0.66, 0.68]], fa: [[-0.42, -0.1, 0.9], [0.62, 0.2, 0.75]] }, w: 26, tap: 10, look: 'read' },   // 가끔 책장을 넘긴다
     lounge: { hip: 0.53, sp: [0, 0.94, -0.34], foot: 0.75, ua: [0.22, -0.95, 0.12], fa: [-0.62, 0.02, 0.78], b: { sp: [0, 0.955, -0.3] }, w: 5 },
     talk: { sp: [0, 1, 0.03], ua: [[0.62, -0.74, -0.24], [-0.2, -0.82, 0.5]], fa: [[-0.72, -0.42, 0.5], [0.05, 0.42, 0.9]], b: { ua: [[0.62, -0.74, -0.24], [-0.35, -0.72, 0.58]], fa: [[-0.72, -0.42, 0.5], [-0.35, 0.62, 0.7]] }, w: 1.9 },
     listen: { sp: [0, 1, -0.03], ua: [0.14, -0.9, 0.4], fa: [[-0.88, 0.12, 0.42], [0.86, 0.28, 0.5]], b: { sp: [0.03, 1, 0] }, w: 4.5 },
@@ -2299,7 +2257,8 @@
   }
   function applyCampPose(p, now) {   // 매 순간 두 자세 사이를 오간다 (손가락·목은 원래 동작 그대로)
     var P = p.cpose, t = (now / 1000 + P.ph * 5) / P.w, k = 0.5 - 0.5 * Math.cos(t * Math.PI * 2);
-    if (P.tap) k = Math.min(1, Math.max(0, k * 3.2 - 2.1));
+    if (P.tap) k = Math.min(1, Math.max(0, (k - 1) * 3.2 * P.tap + 1.1));
+    P.k = k;
     for (var i = 0; i < P.bones.length; i++) P.bones[i].quaternion.copy(P.a[i]).slerp(P.b[i], k);
   }
   function spawnCampers(seed, place) {   // 캠핑하는 사람들: 모닥불 둘레에 앉아 저마다 쉬고, 요리·낚시·사진·해먹·산책
@@ -4376,10 +4335,121 @@
   var PEOPLE = {};
   var PEOPLE_KINDS = [
     { k: 'walk', label: '걷는 손님' }, { k: 'browse', label: '책 고르는 손님' }, { k: 'read', label: '서서 읽는 손님' },
-    { k: 'sit', label: '벤치 손님' }, { k: 'chat', label: '대화하는 손님(쌍)' }, { k: 'staff', label: '안내 직원' },
+    { k: 'desk', label: '책상에서 읽는 손님' }, { k: 'sit', label: '벤치 손님' }, { k: 'chat', label: '대화하는 손님(쌍)' }, { k: 'staff', label: '안내 직원' },
     { k: 'trooper', label: '스톰트루퍼' }, { k: 'elf', label: '엘프' }, { k: 'beach', label: '숨은 인물(산타 토끼)' },
   ];
   var PEOPLE_MAX = 20;
+  // ── 책상에서 책 읽는 손님: 보관함의 실제 책을 펴 놓고 읽는다. 가까이 가면 펼친 쪽이 그대로 보이고, 책이나 사람을 누르면 같은 쪽부터 함께 본다 ──
+  var deskReaders = [], deskHits = [], deskBusy = false, deskT = 0;
+  var PAGE_GEO = [-1, 1].map(function (sd) {   // 책등에서 살짝 부풀어 오르는 한 쪽 (읽는 사람은 -z 쪽에서 본다. sd -1 = 읽는 사람의 왼쪽)
+    var g = new T.PlaneGeometry(0.17, 0.245, 10, 1), p = g.attributes.position; g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.translate(-sd * 0.086, 0, 0);
+    for (var i = 0; i < p.count; i++) { var t = Math.min(1, Math.abs(p.getX(i)) / 0.171); p.setY(i, 0.012 + 0.02 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.6)), 0.8) * (1 - t * 0.35)); }
+    g.computeVertexNormals(); g.userData.shared = true; return g;
+  });
+  function deskCanvas(draw) { return canvasTex(384, 552, function (g, w, h) { g.fillStyle = '#fbf8f0'; g.fillRect(0, 0, w, h); draw(g, w, h); }); }
+  function deskText(text, from, no) {   // 글책 한 쪽을 그린다 → { tex, next }
+    var pos = from, t = deskCanvas(function (g, w, h) {
+      g.fillStyle = '#2c2925'; g.font = '17px "Noto Serif KR", "Nanum Myeongjo", serif'; g.textBaseline = 'top';
+      for (var y = 44; y < h - 60 && pos < text.length; y += 27) {
+        var line = ''; while (pos < text.length && text[pos] !== '\n' && g.measureText(line + text[pos]).width < w - 72) line += text[pos++];
+        if (text[pos] === '\n') pos++;
+        g.fillText(line.replace(/^ /, ''), 36, y);
+      }
+      g.font = '13px sans-serif'; g.fillStyle = '#8a857a'; g.textAlign = 'center'; g.fillText(String(no), w / 2, h - 34);
+    });
+    return { tex: t, next: pos };
+  }
+  function deskShow(d, side, tex) { var m = d.pages[side], old = m.map; m.map = tex; m.color.set(0xffffff); m.needsUpdate = true; if (old && old !== tex) old.dispose(); }
+  function deskFit(tex) {   // 쪽 비율(0.17:0.245)에 맞춰 자른다. 세로로 긴 웹툰은 윗부분만
+    var a = tex.image.width / tex.image.height, w = 0.17 / 0.245;
+    if (a > w) { tex.repeat.set(w / a, 1); tex.offset.set((1 - w / a) / 2, 0); } else { tex.repeat.set(1, a / w); tex.offset.set(0, 1 - a / w); }
+    tex.encoding = T.sRGBEncoding; tex.anisotropy = 8; return tex;
+  }
+  function deskOpen(d) {   // 읽는 권과 쪽을 정한다 (한 번만, 가까이 왔거나 눌렀을 때 서버에 묻는다)
+    if (d.ready) return d.ready;
+    d.ready = api('api/lib3d/volumes?k=' + encodeURIComponent(d.b.key)).then(function (v) {
+      var L = v.volumes || []; if (!L.length) throw new Error('권이 없습니다');
+      d.vol = L[Math.floor(d.r() * Math.min(L.length, 12))];
+      return api('api/lib3d/book?b=' + encodeURIComponent(d.vol.key));
+    }).then(function (info) {
+      d.info = info;
+      if (info.kind === 'images' && info.count) d.at = 2 * Math.floor(d.r() * Math.min(info.count, 60) / 2);
+      else if (info.kind === 'epub' && info.count) {
+        d.chap = Math.min(info.count - 1, 1 + Math.floor(d.r() * Math.min(info.count - 1, 4)));
+        return api('api/lib3d/chapter?b=' + encodeURIComponent(info.key) + '&i=' + d.chap).then(function (c) {
+          var doc = new DOMParser().parseFromString(String(c.html).replace(/<\/(p|div|h\d|li)>|<br[^>]*>/gi, '\n'), 'text/html');   // 그림은 받지 않고 글만
+          d.text = doc.body.textContent.replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n ').trim(); d.from = 0; d.no = 1;
+        });
+      }
+    });
+    d.ready.catch(function () { d.failed = true; });
+    return d.ready;
+  }
+  function deskPaint(d) {   // 펼친 두 쪽을 그린다
+    d.painted = true;
+    if (d.info && d.info.kind === 'images' && d.info.count) {
+      [0, 1].forEach(function (i) {
+        if (d.at + i >= d.info.count) { deskShow(d, i, deskCanvas(function () {})); return; }
+        loader.load('api/lib3d/page?b=' + encodeURIComponent(d.info.key) + '&i=' + (d.at + i), function (tex) { if (d.dead) tex.dispose(); else deskShow(d, i, deskFit(tex)); }, undefined, function () { deskShow(d, i, deskCanvas(function () {})); });
+      });
+    } else if (d.text) {
+      if (d.from >= d.text.length) { d.from = 0; d.no = 1; }
+      var a = deskText(d.text, d.from, d.no), b = deskText(d.text, a.next, d.no + 1); deskShow(d, 0, a.tex); deskShow(d, 1, b.tex); d.next = b.next;
+    } else {   // 쪽을 볼 수 없는 형식: 표지와 제목
+      loader.load('api/lib3d/cover?k=' + encodeURIComponent(d.b.key), function (tex) { if (d.dead) tex.dispose(); else deskShow(d, 0, deskFit(tex)); }, undefined, function () {});
+      deskShow(d, 1, deskCanvas(function (g, w, h) { g.fillStyle = '#2c2925'; g.textAlign = 'center'; g.font = 'bold 26px ' + FONT; var t = d.b.title; for (var y = 190; t && y < 360; y += 38) { var n = t.length; while (n > 1 && g.measureText(t.slice(0, n)).width > w - 70) n--; g.fillText(t.slice(0, n), w / 2, y); t = t.slice(n); } }));
+    }
+  }
+  function deskTurn(d) {   // 책장을 넘긴다
+    if (!d.painted || d.failed) return;
+    if (d.info && d.info.kind === 'images') { d.at += 2; if (d.at >= d.info.count) d.at = 0; deskPaint(d); }
+    else if (d.text) { d.from = d.next; d.no += 2; deskPaint(d); }
+  }
+  function deskWhere(d) { return !d.info ? '' : d.info.kind === 'images' && d.info.count ? (d.at + 1) + '쪽' : d.text ? (d.chap + 1) + '장' : ''; }
+  function deskTick(now) {
+    if (now - deskT < 250) return; deskT = now;
+    deskReaders.forEach(function (d) {
+      var g = d.p.g.position, far = Math.hypot(g.x - camera.position.x, g.z - camera.position.z);
+      d.tag.visible = far < 5 && far > 1.1 && !reading;
+      if (far < 7 && !d.painted && !deskBusy) {   // 가까이 온 손님 것부터 하나씩
+        deskBusy = true; var fin = function () { deskBusy = false; if (!d.dead) deskPaint(d); };
+        deskOpen(d).then(fin, fin); d.painted = true;
+      }
+      var k = d.p.cpose ? d.p.cpose.k : 0; if (k > 0.9 && !d.up && far < 7 && !reading) deskTurn(d); d.up = k > 0.9;
+    });
+  }
+  function spawnDeskReaders(fl, seed, want, place) {
+    deskReaders.forEach(function (d) { d.dead = true; d.pages.forEach(function (m) { if (m.map) m.map.dispose(); }); }); deskReaders = []; deskHits = [];
+    seats.forEach(function (st) { st.reader = null; });
+    var isBook = function (l) { return l.db_type !== 'audiobook' && l.db_type !== 'video' && l.series && l.series.length; };
+    var libs = (fl.libs || []).filter(isBook);
+    if (!libs.length) floors.forEach(function (f) { libs = libs.concat((f.libs || []).filter(function (l) { return isBook(l) && l.db_type === 'general'; })); });   // 오디오북·비디오 층에서는 일반 책을 가져와 읽는다
+    var free = seats.filter(function (st) { return st.desk && !st.brunch && st.mesh.parent; }), r = rnd(seed * 311 + 77), q = 0;
+    if (!libs.length || !free.length) return;
+    var lobby = free.filter(function (st) { return st.z > -10; }), used = [];
+    for (var i = 0; i < want; i++) {
+      var from = i % 3 < 2 && lobby.length ? lobby : free, st = null;
+      for (var t = 0; t < 12 && !st; t++) { var c = from[Math.floor(r() * from.length)]; if (!used.some(function (u) { return Math.hypot(u.x - c.x, u.z - c.z) < 1.3; })) st = c; }   // 바로 옆자리·맞은편은 비운다
+      if (!st) continue; used.push(st);
+      var lib = libs[Math.floor(r() * libs.length)], s = null; for (t = 0; t < 8 && !(s && s.last); t++) s = lib.series[Math.floor(r() * lib.series.length)];
+      if (!s || !s.last) continue;
+      var p = null; for (t = 0; t < 5; t++) { p = makePerson(seed * 227 + 19 + (q++) * 41); if (!p.mixer || findBone(p.model, 'LeftForeArm')) break; }
+      p.kind = 'desk'; place(p, st.x, st.z, st.rot);
+      if (!campPose(p, 'desk')) { p.kind = 'sit'; if (p.legL) { p.body.position.y = -0.5; p.legL.rotation.x = p.legR.rotation.x = -1.5; p.armL.rotation.set(-1.0, 0, 0.2); p.armR.rotation.set(-1.0, 0, -0.2); p.head.rotation.x = 0.35; } }
+      var b = { key: lib.db_type + ':' + s.last, title: s.title || '(제목 없음)', count: s.count, lib: lib.name, db: lib.db_type, kind: 'desk', state: 2 };
+      var g = new T.Group(), y0 = -p.g.position.y; g.position.set(0, y0 + 0.758, 0.49); p.g.add(g);
+      var cov = new T.Mesh(unitBox, std(colorOf(b.title), 0.6)); cov.scale.set(0.362, 0.008, 0.26); cov.position.y = 0.004; g.add(cov);
+      [-0.087, 0.087].forEach(function (x) { var bl = new T.Mesh(unitBox, paperMat); bl.scale.set(0.166, 0.008, 0.243); bl.position.set(x, 0.01, 0); g.add(bl); });
+      var pages = PAGE_GEO.map(function (geo) { var m = new T.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.92, side: T.DoubleSide }); g.add(new T.Mesh(geo, m)); return m; });
+      [[0.44, 0.1, 0.34, 0.05, 0.49], [0.5, 0.85, 0.42, 0.62, 0.02]].forEach(function (h, hi) {   // 누르는 자리: 책, 사람
+        var m = new T.Mesh(unitBox, seatHitMat); m.scale.set(h[0], h[1], h[2]); m.position.set(0, y0 + (hi ? 0.92 : 0.8), h[4]); m.userData.book = b; p.g.add(m); deskHits.push(m);
+      });
+      var name = b.title.length > 18 ? b.title.slice(0, 17) + '…' : b.title;
+      var tag = new T.Sprite(new T.SpriteMaterial({ map: textTex(['『' + name + '』', '누르면 함께 읽어요'], 768, 176, 'rgba(28,29,31,0.86)', '#f5f2ec', 52), transparent: true, depthWrite: false, toneMapped: false }));
+      tag.scale.set(1.05, 0.24, 1); tag.position.set(0, y0 + 1.62, 0.1); tag.visible = false; p.g.add(tag);
+      var d = { p: p, b: b, pages: pages, tag: tag, r: rnd(hashStr(b.key) + seed) }; b.desk = d; st.reader = b; deskReaders.push(d);
+    }
+  }
   function spawnPeople(fl, seed) {
     people = [];
     chatPair = null;
@@ -4475,6 +4545,7 @@
       staff.kind = 'staff'; place(staff, L.w / 2 - 5.5 - i * 1.1, L.front - 6.35, 0);
       if (staff.mixer) setLook(staff, 'calm');
     }
+    spawnDeskReaders(fl, seed, cnt('desk', 5), place);   // 열람 테이블에서 책 읽는 손님
     if (cur === 0) spawnCampers(seed, place);   // 강 건너 캠핑장 사람들
   }
 
@@ -4588,6 +4659,7 @@
   }
 
   function updatePeople(dt, now) {
+    deskTick(now);
     for (var i = 0; i < people.length; i++) {
       var p = people[i];
       if (p.mixer) { updateHuman(p, dt, now); continue; }
@@ -4735,7 +4807,7 @@
   }
   function seatTaken(st) {
     var near = function (x, z) { return Math.hypot(x - st.x, z - st.z) < 0.45; };
-    if (people.some(function (q) { return (q.kind === 'sit' || q.kind === 'read' || q.kind === 'statue') && q.g && near(q.g.position.x, q.g.position.z); })) return '다른 손님이 앉아 있어요';
+    if (people.some(function (q) { return (q.kind === 'sit' || q.kind === 'read' || q.kind === 'desk' || q.kind === 'statue') && q.g && near(q.g.position.x, q.g.position.z); })) return '다른 손님이 앉아 있어요';
     for (var n in remotes) if (remotes[n].sit && near(remotes[n].tx, remotes[n].tz)) return n + '님이 앉아 있어요';
     return '';
   }
@@ -4912,7 +4984,7 @@
     ray.setFromCamera(ndc, camera);
     var targets = books.map(function (b) { return b.mesh; });
     if (elevator) targets.push(elevator);
-    targets = targets.concat(brunchHits, seats.map(function (st) { return st.mesh; }));
+    targets = targets.concat(deskHits, brunchHits, seats.map(function (st) { return st.mesh; }));
     var hit = ray.intersectObjects(targets, false)[0];
     if (hit && hit.object === elevator && hit.distance < 8) { openFloors(); return; }
     if (hit && hit.object.userData.cinema && hit.distance < 40) { closeCard(); openCinema(true); return; }
@@ -4920,6 +4992,7 @@
     if (hit && hit.object.userData.jazz && hit.distance < 12) { openJazz(); return; }
     if (hit && hit.object.userData.arcade && hit.distance < 10) { openArcade(hit.object.userData.arcade); return; }
     if (hit && hit.object.userData.brunch && hit.distance < 14) { closeCard(); openBrunch(); return; }
+    if (hit && hit.object.userData.seat && hit.object.userData.seat.reader) { if (hit.distance < 12) showCard(hit.object.userData.seat.reader); return; }   // 책 읽는 손님의 자리
     if (hit && hit.object.userData.seat) {
       if (hit.distance < 5 && !sitting) sitDown(hit.object.userData.seat);
       else if (!sitting) flashHelp('조금 더 가까이 가서 누르면 앉아요');
@@ -4935,6 +5008,11 @@
     el('l3d-card-title').textContent = b.title;
     el('l3d-card-sub').textContent = b.lib + ' · ' + b.count.toLocaleString() + '권';
     el('l3d-card-path').textContent = '';
+    if (b.desk) {   // 책상 손님이 읽는 책: 읽는 권·쪽을 알려 주고 같은 쪽을 편다
+      el('l3d-read').textContent = '함께 읽기';
+      var tell = function () { if (picked === b) el('l3d-card-sub').textContent = '책상 손님이 읽는 중' + (b.desk.vol ? ' · ' + b.desk.vol.title : '') + (deskWhere(b.desk) ? ' · ' + deskWhere(b.desk) : '') + ' · ' + b.lib; };
+      tell(); deskOpen(b.desk).then(tell, function () {});
+    }
     var img = el('l3d-card-img');
     img.hidden = false;
     img.onerror = function () { img.hidden = true; };
@@ -4952,7 +5030,12 @@
   function closeCard() { picked = null; card.classList.remove('on'); }
   el('l3d-close').addEventListener('click', closeCard);
   el('l3d-open').addEventListener('click', function () { if (pickedInfo && pickedInfo.url) window.open(pickedInfo.url, '_blank', 'noopener'); });
-  el('l3d-read').addEventListener('click', function () { if (picked) openReader(picked); });
+  el('l3d-read').addEventListener('click', function () {
+    if (!picked) return;
+    var b = picked, d = b.desk; if (!d) { openReader(b); return; }
+    var at = function () { openReader(b, d.vol && d.info ? { key: d.vol.key, page: d.info.kind === 'epub' ? { c: d.chap || 0, p: 0 } : d.at || 0 } : null); };
+    deskOpen(d).then(at, at);
+  });
   // BookOasis 뷰어는 새 탭으로 (서재는 그대로 두고, 다 읽으면 탭만 닫으면 됨).
   // 주소를 서버에 묻는 동안 팝업 차단에 걸리지 않게 누른 순간 빈 탭을 먼저 연다
   function openBoViewer(kiosk, tab) {
@@ -5000,14 +5083,15 @@
   }
   function note(t) { var m = el('l3d-r-msg'); m.textContent = t || ''; m.hidden = !t; }
   function spread() { return R.box.clientWidth > 900 && R.info && R.info.kind !== 'pdf'; }
-  function openReader(b) {
+  function openReader(b, at) {   // at: { key: 권, page: 쪽 } - 책상 손님이 펴 둔 곳부터
     reading = true; keys = {}; wrap.classList.add('reading');
     R.box.classList.add('on'); note('불러오는 중...');
     el('l3d-r-title').textContent = b.title;
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(ukey('l3d_read_' + b.key)) || 'null'); } catch (e) { saved = null; }
     try { R.rtl = localStorage.getItem('l3d_rtl') === '1'; } catch (e) { R.rtl = false; }
-    R.series = b.key;
+    R.series = b.key; R.peek = !!(at && saved);   // 내가 읽던 책이면 곁눈질로 책갈피를 덮어쓰지 않는다
+    if (at) saved = at;
     api('api/lib3d/volumes?k=' + encodeURIComponent(b.key)).then(function (d) {
       R.list = d.volumes || [];
       R.vols.innerHTML = '';
@@ -5021,7 +5105,7 @@
   }
   function closeReader() { mediaOnClose(); medBox.hidden = true; reading = false; wrap.classList.remove('reading'); R.box.classList.remove('on'); R.body.innerHTML = ''; clearPage(pgL); clearPage(pgR); }
   function remember() {
-    if (!R.info || isMedia(R.info)) return;
+    if (!R.info || R.peek || isMedia(R.info)) return;
     var at = R.info.kind === 'epub' ? { c: R.chap || 0, p: R.idx } : R.idx;
     try { localStorage.setItem(ukey('l3d_read_' + R.series), JSON.stringify({ key: R.info.key, page: at })); } catch (e) { /* 무시 */ }
   }
