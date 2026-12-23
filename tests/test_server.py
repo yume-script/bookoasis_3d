@@ -17,7 +17,7 @@ DB = os.path.join(TMP, "bo_general.db")
 os.environ.update({"DATA_DIR": os.path.join(TMP, "data"), "BOOKOASIS_DB_URL": "sqlite:///" + DB, "BOOKOASIS_DB_TYPES": "general",
                    "LIB3D_EVENT_TOKEN": "evt-token", "UPDATE_CHECK_URL": "", "BOA3D_ENV_FILE": os.path.join(TMP, ".env")})
 
-from boa3d import auth, lib3d_events, web  # noqa: E402
+from boa3d import auth, lib3d_events, lib3d_presence, web  # noqa: E402
 
 
 def _db():
@@ -98,6 +98,16 @@ class ServerTest(unittest.TestCase):
         code, page = c.req("/library3d")
         self.assertEqual(code, 200)
         self.assertIn(b"library3d/app.js", page)
+        # 아무도 없어 쉬던 백그라운드 작업은 화면의 위치 소식으로 깨어난다
+        t = threading.Thread(target=lib3d_presence.rest, args=(0.05, 30), daemon=True)
+        t.start()
+        t.join(0.3)
+        self.assertTrue(t.is_alive())
+        self.assertEqual(c.req("/api/lib3d/presence", {"cid": "w1", "floor": "general"})[0], 200)
+        t.join(5)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(c.req("/api/lib3d/leave", {"cid": "w1"})[0], 200)
+        self.assertEqual(lib3d_presence.active_count(), 0)
         # 관람자
         self.assertEqual(c.req("/api/users", {"username": "guest", "password": "secret123", "role": "viewer"})[0], 200)
         v = Client(self.base)
@@ -127,7 +137,8 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(body["ok"])
         self.assertEqual(body["visitors"], 0)
         self.assertEqual(body["reading"], 0)
-        self.assertIn("version", body)
+        with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as f:
+            self.assertEqual(body["version"], json.load(f)["version"])   # 버전은 VERSION 파일 한 곳에서
 
 
 if __name__ == "__main__":
