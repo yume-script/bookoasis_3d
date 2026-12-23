@@ -28,7 +28,7 @@
   }
   scene.background = new T.Color(0xf3efe8);
   scene.fog = new T.Fog(0xf3efe8, 40, 120);
-  var camera = new T.PerspectiveCamera(60, 1, 0.05, 200);
+  var camera = new T.PerspectiveCamera(60, 1, 0.05, 520);
   var EYE = 1.62, CEIL = 5.4;
   var hemi = new T.HemisphereLight(0xffffff, 0xcbb89c, scene.environment ? 0.3 : 0.6); scene.add(hemi);
   scene.add(new T.AmbientLight(0xffffff, 0.12));
@@ -867,11 +867,6 @@
       g.restore();
     }
   });
-  var needleTex = canvasTex(128, 128, function (g, w, h) {   // 침엽수 잎결 (아래로 처진 바늘잎)
-    var r = rnd(131); g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, w, h);
-    for (var i = 0; i < 900; i++) { var t = r(); g.strokeStyle = t < 0.5 ? 'rgba(0,0,0,' + (0.1 + r() * 0.3) + ')' : 'rgba(255,255,255,' + (0.1 + r() * 0.3) + ')'; g.lineWidth = 1;
-      var x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 5, y + 5 + r() * 12); g.stroke(); }
-  }, [6, 2]);
   var treeTrunkGeo = (function () {   // 굵은 밑동에서 가늘어지는 줄기 + 수관 속으로 뻗는 가지 넷
     var parts = [[new T.CylinderGeometry(0.11, 0.21, 3.0, 9, 3), xf(0, 1.5, 0)], [new T.CylinderGeometry(0.2, 0.3, 0.25, 9), xf(0, 0.1, 0)]];
     [[0.5, 0.7, 0.0], [-0.55, 0.6, 2.1], [0.45, -0.65, 4.2], [-0.3, -0.5, 1.0]].forEach(function (b, i) {
@@ -879,22 +874,40 @@
     });
     return mergeGeos(parts);
   })();
-  var pineTreeGeo = (function () {   // 여섯 층: 끝이 들쭉날쭉하고 아래로 처진 가지 치마
-    var parts = [];
-    for (var k = 0; k < 6; k++) {
-      var rad = 1.55 - k * 0.24, hgt = 1.5 - k * 0.08, gq = new T.ConeGeometry(rad, hgt, 16, 2, true), p = gq.attributes.position;
-      for (var i = 0; i < p.count; i++) {
-        var y = p.getY(i), x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z);
-        if (y < -hgt / 2 + 0.01 && rr > 0.01) { var a = Math.atan2(z, x), j = (Math.round(a / (Math.PI * 2) * 16) % 2) ? 1.0 : 0.72; p.setXYZ(i, x * j, y - (j > 0.9 ? 0.22 : 0), z * j); }
-        else if (rr > 0.01 && y < hgt / 2 - 0.01) p.setXYZ(i, x * 1.12, y, z * 1.12);   // 가운데 고리를 살짝 부풀림
-      }
-      gq.computeVertexNormals();
-      parts.push([gq, xf(0, 1.6 + k * 0.82 + hgt / 2, 0, 0, k * 0.7, 0)]);
+  var needleTex = canvasTex(256, 128, function (g, w, h) {   // 바늘잎이 달린 가지 하나 (왼쪽이 줄기 쪽). 왼쪽 위 구석은 속을 채우는 면이 쓰는 빈틈없는 자리
+    var r = rnd(139); g.clearRect(0, 0, w, h); g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, 20, 20);
+    function twig(x0, y0, x1, y1, nl) {
+      g.strokeStyle = '#6d675c'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      var L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
+      for (var i = 0; i < L * 1.5; i++) { var t = r(), sd = r() < 0.5 ? 1 : -1, b = a + sd * (0.5 + r() * 0.5), l = nl * (1.1 - t * 0.5) * (0.7 + r() * 0.5), c = 130 + Math.floor(r() * 125); g.strokeStyle = 'rgb(' + c + ',' + c + ',' + c + ')'; g.lineWidth = 1.5 + r(); g.beginPath(); g.moveTo(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t); g.lineTo(x0 + (x1 - x0) * t + Math.cos(b) * l, y0 + (y1 - y0) * t + Math.sin(b) * l); g.stroke(); }
     }
-    return mergeGeos(parts);
+    twig(4, h / 2, w - 14, h / 2, 17);
+    for (var k = 0; k < 9; k++) { var x = 28 + k * 22, len = (1 - k / 11) * 52; twig(x, h / 2, x + len * 0.8, h / 2 - len, 12); twig(x + 8, h / 2, x + 8 + len * 0.8, h / 2 + len, 12); }
+  });
+  var pineTreeGeo = (function () {   // 층마다 가지를 돌려 달고(아래로 처짐) 속은 어두운 원뿔로 채운다. 높이 약 7
+    var parts = [], r = rnd(577), tint = [], v = new T.Vector3();
+    var core = new T.ConeGeometry(0.95, 5.2, 9, 1, true), cu = core.attributes.uv; for (var i = 0; i < cu.count; i++) cu.setXY(i, 0.03, 0.95);
+    parts.push([core, xf(0, 1.3 + 2.6, 0)]); for (i = 0; i < core.attributes.position.count; i++) tint.push(0.34);
+    for (var k = 0; k < 15; k++) {
+      var t = k / 14, len = (1.95 - 1.68 * t) * (0.92 + r() * 0.16), n = k < 10 ? 7 : 5;
+      for (var b = 0; b < n; b++) {
+        var g = new T.PlaneGeometry(len, len * 0.62); g.rotateX(-Math.PI / 2 + (b % 2 ? 0.55 : -0.55)); g.translate(len / 2, 0, 0); g.rotateZ(-0.38 + t * 0.62 + (r() - 0.5) * 0.16);
+        parts.push([g, xf(0, 1.35 + t * 5.35 + r() * 0.12, 0, 0, (b + (k % 2) * 0.5 + r() * 0.3) / n * Math.PI * 2, 0)]);
+        for (i = 0; i < 4; i++) tint.push(g.attributes.position.getX(i) > len * 0.4 ? 1.12 : 0.42);
+      }
+    }
+    var out = mergeGeos(parts), P = out.attributes.position, N = out.attributes.normal, C = new Float32Array(P.count * 3);
+    for (i = 0; i < P.count; i++) { v.set(P.getX(i), 0.55, P.getZ(i)).normalize(); N.setXYZ(i, v.x, v.y, v.z); C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = tint[i]; }
+    out.setAttribute('color', new T.BufferAttribute(C, 3));
+    return out;
   })();
   var pineTrunkGeo = new T.CylinderGeometry(0.1, 0.2, 2.4, 8); pineTrunkGeo.translate(0, 1.2, 0); pineTrunkGeo.userData.shared = true;
   var leafCardGeo = new T.PlaneGeometry(1, 1); leafCardGeo.userData.shared = true;
+  M.grass.onBeforeCompile = function (sh) {   // 넓은 얼룩 + 채도 낮추기 (같은 무늬가 되풀이되어 보이지 않게)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;\nfloat gH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat gN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gH(i), gH(i + vec2(1.0, 0.0)), f.x), mix(gH(i + vec2(0.0, 1.0)), gH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat gA = gN(vGW * 0.11) * 0.6 + gN(vGW * 0.47 + 7.0) * 0.4, gB = gN(vGW * 2.3) * 0.5 + gN(vGW * 6.1) * 0.5;\nfloat gL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));\ndiffuseColor.rgb = mix(vec3(gL), diffuseColor.rgb, 0.7) * (0.66 + 0.5 * gA + 0.28 * gB) * mix(vec3(1.1, 1.0, 0.86), vec3(0.93, 1.0, 0.95), gA);');
+  };
   M.trunk.map = barkTex; M.leafCard.forEach(function (m) { m.map = leafTex; });   // 그림은 재질보다 뒤에 만들어지므로 여기서 잇는다
   function leafCards(list, mat) {   // [x, y, z, 크기, 회전 셋] 여러 장을 InstancedMesh 하나로
     if (!list.length) return;
@@ -946,27 +959,29 @@
         glow.addColorStop(0, dusk ? 'rgba(255,214,150,1)' : 'rgba(255,250,232,0.95)'); glow.addColorStop(1, 'rgba(255,214,150,0)');
         g.fillStyle = glow; g.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
       }
-      var clouds = grey ? 160 : 46;
-      for (var c = 0; c < clouds; c++) {   // 구름
+      var cc0 = night ? '70,78,98' : dusk ? '255,200,180' : grey ? (o.weather === 'cloudy' ? '222,226,232' : '170,176,184') : '255,255,255';
+      var puff = document.createElement('canvas'); puff.width = puff.height = 64;   // 가장자리가 풀어지는 구름 조각
+      var pg = puff.getContext('2d'), pr = pg.createRadialGradient(32, 32, 2, 32, 32, 32); pr.addColorStop(0, 'rgba(' + cc0 + ',0.9)'); pr.addColorStop(0.5, 'rgba(' + cc0 + ',0.4)'); pr.addColorStop(1, 'rgba(' + cc0 + ',0)'); pg.fillStyle = pr; pg.fillRect(0, 0, 64, 64);
+      for (var c = 0; c < (grey ? 170 : 40); c++) {   // 구름 (그림의 양 끝이 이어지게 넘친 부분은 반대쪽에도 그린다)
         var cx = r() * w, cy = hz * (0.05 + r() * (grey ? 0.75 : 0.55)), cw = 90 + r() * (grey ? 420 : 260);
-        for (var k = 0; k < 7; k++) {
-          var a = (grey ? 0.25 : 0.18) + r() * 0.3;
-          g.fillStyle = night ? 'rgba(70,78,98,' + a + ')' : dusk ? 'rgba(255,200,180,' + a + ')' : grey ? 'rgba(' + (o.weather === 'cloudy' ? 222 : 170) + ',' + (o.weather === 'cloudy' ? 226 : 176) + ',' + (o.weather === 'cloudy' ? 232 : 186) + ',' + a + ')' : 'rgba(255,255,255,' + a + ')';
-          g.beginPath(); g.ellipse(cx + (r() - 0.5) * cw, cy + (r() - 0.5) * 18, cw * (0.25 + r() * 0.3), 12 + r() * 16, 0, 0, Math.PI * 2); g.fill();
+        for (var k = 0; k < 26; k++) {
+          var f0 = (r() + r() - 1), pw = cw * (0.18 + r() * 0.3) * (1.1 - Math.abs(f0) * 0.6), ph = pw * (0.3 + r() * 0.25), qx = cx + f0 * cw * 0.7 - pw / 2, qy = cy - (1 - Math.abs(f0)) * r() * cw * 0.12 - ph / 2;
+          g.globalAlpha = (grey ? 0.3 : 0.24) + r() * 0.3;
+          g.drawImage(puff, qx, qy, pw, ph); if (qx < 0) g.drawImage(puff, qx + w, qy, pw, ph); if (qx + pw > w) g.drawImage(puff, qx - w, qy, pw, ph);
         }
       }
-      function ridge(base, amp, col, step, cap) {
-        var pts = [], y = base;
-        for (var x = 0; x <= w; x += step) { y += (r() - 0.5) * amp; y = Math.max(base - amp * 3, Math.min(base + amp, y)); pts.push([x, y]); }
-        g.fillStyle = col; g.beginPath(); g.moveTo(0, hz); pts.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineTo(w, hz); g.closePath(); g.fill();
-        if (cap) {   // 눈 덮인 산마루
-          g.strokeStyle = cap; g.lineWidth = 10; g.beginPath(); pts.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1] + 4); else g.moveTo(p[0], p[1] + 4); }); g.stroke();
-        }
+      g.globalAlpha = 1;
+      function ridge(base, amp, col, foot, cap) {   // 먼 산줄기: 한 바퀴에 꼭 맞는 물결을 겹쳐 양 끝이 이어진다. 아래로 갈수록 안개에 묻힌다
+        var wv = [], pts = [], x, k; for (k = 0; k < 46; k++) { var fq = Math.round(4 * Math.pow(1.13, k)) + k; wv.push([fq, r() * 6.283, Math.pow(fq / 4, -0.92)]); }
+        for (x = 0; x <= w; x += 3) { var y = 0; for (k = 0; k < 46; k++) y += (k % 3 ? Math.sin(x / w * 6.2832 * wv[k][0] + wv[k][1]) : 1 - 2 * Math.abs(Math.sin(x / w * 3.1416 * wv[k][0] + wv[k][1]))) * wv[k][2]; pts.push([x, base - y * amp]); }
+        var gr = g.createLinearGradient(0, base - amp * 2, 0, hz); if (cap) { gr.addColorStop(0, cap); gr.addColorStop(0.35, col); } else gr.addColorStop(0, col); gr.addColorStop(1, foot);
+        g.fillStyle = gr; g.beginPath(); g.moveTo(0, hz); pts.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineTo(w, hz); g.closePath(); g.fill();
       }
       var dim = night ? 0.35 : dusk ? 0.75 : grey ? 0.85 : 1;
       function shade(hex, f) { var cc = new T.Color(hex); cc.multiplyScalar(f || dim); return '#' + cc.getHexString(); }
-      ridge(hz - 120, 26, shade('#a9bccb'), 40, winter ? shade('#f2f5f8') : null);
-      ridge(hz - 70, 22, shade('#8fa7b6'), 30, winter ? shade('#e8eef3') : null);
+      ridge(hz - 118, 20, shade('#a3b7c9'), shade('#c3d0da'), winter ? shade('#eef3f8') : null);
+      ridge(hz - 84, 17, shade('#8aa2b3'), shade('#b2c2cc'), winter ? shade('#e2e9f0') : null);
+      ridge(hz - 50, 13, shade(winter ? '#7e8d98' : '#6f8a8c'), shade('#a0b3b8'), null);
       for (var b = 0; b < 260; b++) {   // 먼 도시
         var bx = r() * w, bw = 14 + r() * 46, bh = 18 + Math.pow(r(), 2.2) * 150;
         g.fillStyle = shade('#' + new T.Color((120 + Math.floor(r() * 30)) / 255, (138 + Math.floor(r() * 25)) / 255, (155 + Math.floor(r() * 25)) / 255).getHexString());
@@ -1046,8 +1061,8 @@
     // 바깥 물체는 실내 조명을 같이 받으므로 시간·날씨만큼 색을 어둡게 한다 (밤에는 켜진 창·가로등만 밝게)
     var f = night ? 0.13 : dusk ? 0.7 : grey ? 0.8 : 1;
     function tint(m, hex) { m.color.setHex(hex).multiplyScalar(f); }
-    var lc = SEASON_LEAF[o.season]; M.leaf.forEach(function (m, i) { tint(m, lc[i]); }); M.leafCard.forEach(function (m, i) { tint(m, lc[i]); m.color.multiplyScalar(1.12); }); M.leafCore.forEach(function (m, i) { tint(m, lc[i]); m.color.multiplyScalar(0.5); });
-    tint(M.grass, winter ? 0xf4f7fa : o.season === 'autumn' ? 0xd8c690 : 0xffffff);
+    var lc = SEASON_LEAF[o.season]; M.leaf.forEach(function (m, i) { tint(m, lc[i]); }); M.leafCard.forEach(function (m, i) { tint(m, lc[i]); m.color.convertSRGBToLinear().multiplyScalar(1.45); }); M.leafCore.forEach(function (m, i) { tint(m, lc[i]); m.color.convertSRGBToLinear().multiplyScalar(0.8); m.color.multiplyScalar(0.5); });
+    tint(M.grass, winter ? 0xe4e8ec : o.season === 'autumn' ? 0xe09a50 : 0xaaa488);
     M.grass.map = winter ? null : grassTex; M.grass.needsUpdate = true;
     var wet = o.weather === 'rain';
     M.road.roughness = wet ? 0.25 : 0.9; tint(M.road, wet ? 0x8a8f96 : winter ? 0xe4e8ec : 0xffffff);
@@ -1072,7 +1087,7 @@
     // 빛: 낮은 지금 그대로, 노을은 따뜻하게 낮게, 밤은 달빛 + 실내 조명
     var bg = night ? 0x1a2030 : dusk ? 0xe9cdb5 : grey ? 0xd9dcde : 0xf3efe8;
     scene.background.setHex(bg); scene.fog.color.setHex(bg);
-    scene.fog.near = night ? 70 : 40; scene.fog.far = night ? 170 : 120;
+    scene.fog.near = night ? 90 : 60; scene.fog.far = night ? 420 : 460;
     sun.color.setHex(night ? 0x9fb4e0 : dusk ? 0xffb27a : 0xfff4e2);
     sun.intensity = night ? 0.18 : dusk ? 0.6 : grey ? 0.45 : 0.85;
     if (hemi) { hemi.intensity = (night ? 0.5 : grey ? 0.7 : 0.6) * (scene.environment ? 0.5 : 1); hemi.color.setHex(night ? 0xfff1dc : 0xffffff); }
@@ -1470,6 +1485,7 @@
     var LP = loopOf(w, back, front), len = LP.z1 - LP.z0 + 8, lcz = (LP.z0 + LP.z1) / 2;   // 길은 순환 도로 끝까지만
     var r2 = rnd(977 + floorIdx), Lp = [], Lm = [], La = [], LEAFC = [[], [], [], []];   // 건물 장식(난간 돌·어두운 쇠·밝은 설비) - 한꺼번에 그린다
     var signed = { gallery: false, jazz: false, office: false, next: 0 };
+    var streetShade = [];
     BANNER_B = null; bannerMesh = null; SHOPS = {};
     [1, -1].forEach(function (side) {
       var walkX = side * (w / 2 + 2.5), roadX = side * (w / 2 + 9), farWalkX = side * (w / 2 + 15.5);
@@ -1481,7 +1497,7 @@
         [walkX + side * 1.4, farWalkX - side * 1.4].forEach(function (tx) {
           var ts = 0.9 + r2() * 0.35, li = Math.floor(r2() * 4);
           var trunk = new T.Mesh(treeTrunkGeo, M.trunk); trunk.scale.setScalar(ts); trunk.rotation.y = r2() * 6; add(trunk, tx, gy, tz);
-          var ch = gy + (3.7 + r() * 0.4) * ts;
+          var ch = gy + (3.7 + r() * 0.4) * ts; streetShade.push([tx + 0.3, tz - 0.3, 2.0 * ts, 2.0 * ts, 0]);
           for (var cc = 0; cc < 4; cc++) {   // 속을 채우는 어두운 잎 덩어리
             var crown = new T.Mesh(crownGeo, M.leafCore[(li + cc) % 4]), sz = (cc ? 0.38 + r() * 0.14 : 0.5) * ts;
             crown.scale.set(sz * (1 + r() * 0.3), sz * (1 + r() * 0.3), sz * (1 + r() * 0.3)); crown.rotation.set(r() * 3, r() * 3, 0);
@@ -1565,7 +1581,7 @@
       }
     });
     instBoxes(Lp, M.parapet); instBoxes(Lm, M.pole); instBoxes(La, CAMP.cooler);
-    LEAFC.forEach(function (l, i) { leafCards(l, M.leafCard[i]); });
+    LEAFC.forEach(function (l, i) { leafCards(l, M.leafCard[i]); }); groundShade(parent, streetShade, gy + 0.035);
     // 순환 도로의 앞길(캠핑장 뒤)·뒷길(서재 뒤) + 모퉁이
     [LP.z0, LP.z1].forEach(function (rz) {
       var cr = new T.Mesh(new T.PlaneGeometry(8, 2 * LP.hx + 8), M.road); cr.rotation.set(-Math.PI / 2, 0, Math.PI / 2); add(cr, 0, gy + 0.024, rz);   // 양옆 보도보다 살짝 위 (찻길이 보도에 덮이지 않게)
@@ -1587,64 +1603,184 @@
       var x = r() * w, y = r() * h, l = 10 + r() * 34; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y + (r() - 0.5) * 5, x + l, y); g.stroke();
     }
   }, [26, 5]);
-  // 먼 산: 넓고 완만한 큰 산 (정상은 평평한 능선, 오른쪽에 낮은 봉우리와 송신탑, 봉우리 바로 아래에 바위기둥 - 주상절리, 앞에는 겹겹의 낮은 산줄기).
-  // 계절마다 다시 그린다: 겨울은 정상부에 눈, 봄·여름은 초록, 가을은 갈색. 시간(밤·노을)은 재질 색으로 입힌다.
+  // 먼 산: 실제 입체 지형. 높이판을 만들어 빗물 침식으로 골짜기를 파고, 햇빛·그늘·숲·바위·안개를 구워 입힌 뒤 나무와 바위기둥을 세운다.
+  // 모양은 무등산을 닮은 넓고 완만한 산(평평한 정상, 오른쪽에 낮은 봉우리와 송신탑, 정상 밑의 주상절리). 계절마다 색만 다시 입힌다.
+  var MT = { W: 440, D: 190, H: 74, NX: 320, NZ: 144, TW: 1280, TH: 560 };
+  function mtNoise(seed) {   // 부드러운 값 잡음 (0~1)
+    var r = rnd(seed), P = new Float32Array(65536); for (var i = 0; i < 65536; i++) P[i] = r();
+    return function (x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      var a = (yi & 255) << 8, b = ((yi + 1) & 255) << 8, c = xi & 255, d = (xi + 1) & 255;
+      return (P[a + c] * (1 - u) + P[a + d] * u) * (1 - v) + (P[b + c] * (1 - u) + P[b + d] * u) * v;
+    };
+  }
+  function mtSample(A, x, z) {   // 격자 값 읽기 (x·z는 0~1)
+    var fx = Math.min(MT.NX - 1.001, Math.max(0, x * (MT.NX - 1))), fz = Math.min(MT.NZ - 1.001, Math.max(0, z * (MT.NZ - 1)));
+    var i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * MT.NX + i;
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + MT.NX] * (1 - u) + A[k + MT.NX + 1] * u) * v;
+  }
+  var MT_CREST = [[0, 0.05], [0.1, 0.2], [0.2, 0.4], [0.3, 0.64], [0.38, 0.86], [0.45, 0.97], [0.53, 1], [0.6, 0.95], [0.66, 0.83], [0.72, 0.7], [0.78, 0.74], [0.82, 0.79], [0.87, 0.66], [0.94, 0.34], [1, 0.05]];
+  function mtCrest(u) {
+    for (var i = 1; i < MT_CREST.length - 1 && u > MT_CREST[i][0]; i++);
+    var a = MT_CREST[i - 1], b = MT_CREST[i], k = Math.min(1, Math.max(0, (u - a[0]) / (b[0] - a[0]))); k = k * k * (3 - 2 * k) * 0.5 + k * 0.5;
+    return a[1] + (b[1] - a[1]) * k;
+  }
+  function mtBuild() {   // 지형 (한 번만): 높이·그림자·오목한 정도
+    if (MT.h) return MT;
+    var NX = MT.NX, NZ = MT.NZ, N = NX * NZ, h = new Float32Array(N), n1 = mtNoise(173), n2 = mtNoise(911), r = rnd(4177), i, j, k;
+    var cx = MT.W / (NX - 1), cz = MT.D / (NZ - 1);
+    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) {
+      var u = i / (NX - 1), d = j / (NZ - 1), x = u * MT.W, z = d * MT.D;
+      var wx = x + (n1(x / 34, z / 34) - 0.5) * 26, wz = z + (n2(x / 34, z / 34) - 0.5) * 26;
+      var dc = 0.66 + (n1(x / 60, 7.3) - 0.5) * 0.16, t = d / dc;
+      var base = mtCrest(u) * (t < 1 ? Math.pow(t, 1.3) : 1 - Math.pow((d - dc) / (1 - dc), 1.4) * 0.7);
+      var rg = 0, am = 0.5, f = 1 / 42;   // 갈라지는 능선 (비탈을 따라 길게)
+      for (k = 0; k < 5; k++) { rg += am * (1 - Math.abs(2 * n1(wx * f + k * 17, wz * f * 0.62 + k * 9) - 1)); am *= 0.5; f *= 2.03; }
+      var edge = Math.min(1, d * 7) * Math.min(1, u * 8) * Math.min(1, (1 - u) * 8), mid = Math.min(1, base * 1.6) * (1.12 - 0.72 * Math.pow(Math.min(1, t), 6));
+      h[j * NX + i] = edge * (MT.H * base + (rg - 0.62) * 34 * mid + n2(x / 26, z / 22) * 11 * (1 - base));
+    }
+    // 빗물 침식: 물방울이 비탈을 따라 흙을 깎아 나르며 골짜기를 만든다
+    for (var q = 0; q < 42000; q++) {
+      var px = 2 + r() * (NX - 5), pz = 2 + r() * (NZ - 5), dx = 0, dz = 0, sp = 1, wa = 1, sed = 0;
+      for (var s = 0; s < 34; s++) {
+        i = px | 0; j = pz | 0; var a = px - i, b = pz - j; k = j * NX + i;
+        var h00 = h[k], h10 = h[k + 1], h01 = h[k + NX], h11 = h[k + NX + 1];
+        var gx = (h10 - h00) * (1 - b) + (h11 - h01) * b, gz = (h01 - h00) * (1 - a) + (h11 - h10) * a;
+        var h0 = h00 * (1 - a) * (1 - b) + h10 * a * (1 - b) + h01 * (1 - a) * b + h11 * a * b;
+        dx = dx * 0.12 - gx * 0.88; dz = dz * 0.12 - gz * 0.88; var l = Math.hypot(dx, dz); if (l < 1e-5) break; dx /= l; dz /= l;
+        px += dx; pz += dz; if (px < 2 || pz < 2 || px > NX - 4 || pz > NZ - 4) break;
+        var i2 = px | 0, j2 = pz | 0, a2 = px - i2, b2 = pz - j2, k2 = j2 * NX + i2;
+        var dh = h[k2] * (1 - a2) * (1 - b2) + h[k2 + 1] * a2 * (1 - b2) + h[k2 + NX] * (1 - a2) * b2 + h[k2 + NX + 1] * a2 * b2 - h0;
+        var cap = Math.max(-dh, 0.02) * sp * wa * 2.2;
+        if (sed > cap || dh > 0) {
+          var dep = dh > 0 ? Math.min(dh, sed) : (sed - cap) * 0.25; sed -= dep;
+          h[k] += dep * (1 - a) * (1 - b); h[k + 1] += dep * a * (1 - b); h[k + NX] += dep * (1 - a) * b; h[k + NX + 1] += dep * a * b;
+        } else {
+          var er = Math.min((cap - sed) * 0.26, -dh); sed += er; er *= 0.0999;   // 둘레 아홉 칸을 고루 깎아 뾰족한 구멍이 생기지 않게
+          for (var jj = -1; jj < 2; jj++) for (var ii = -1; ii < 2; ii++) h[k + jj * NX + ii] -= er * (ii && jj ? 0.7 : ii || jj ? 1.2 : 2.4);
+        }
+        sp = Math.sqrt(Math.max(0.05, sp * sp - dh * 0.6)); wa *= 0.97;
+      }
+    }
+    // 햇빛이 가려진 곳, 둘레보다 오목한 정도
+    var sh = new Float32Array(N), cv = new Float32Array(N), S = MT.sun = new T.Vector3(0.7, 0.5, -0.5).normalize();
+    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) {
+      k = j * NX + i; var occ = 0;
+      for (s = 1; s < 22; s++) { var t2 = s * 2.2, ix = Math.round(i + S.x * t2 / cx), iz = Math.round(j + S.z * t2 / cz); if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ) break; occ = Math.max(occ, (h[iz * NX + ix] - h[k] - S.y * t2) / (1 + t2 * 0.08)); }
+      sh[k] = 1 - Math.min(1, occ / 1.6);
+      var sum = 0, c = 0; for (jj = -4; jj <= 4; jj += 2) for (ii = -4; ii <= 4; ii += 2) { var jn = j + jj, inn = i + ii; if (jn >= 0 && inn >= 0 && jn < NZ && inn < NX) { sum += h[jn * NX + inn]; c++; } }
+      cv[k] = h[k] - sum / c;
+    }
+    MT.h = h; MT.sh = sh; MT.cv = cv; MT.n1 = n1; MT.n2 = n2;
+    var g = MT.geo = new T.PlaneGeometry(MT.W, MT.D, NX - 1, NZ - 1), P = g.attributes.position, U = g.attributes.uv;
+    for (j = 0; j < NZ; j++) for (i = 0; i < NX; i++) { k = j * NX + i; P.setXYZ(k, MT.W / 2 - i * cx, h[k], j * cz); U.setXY(k, i / (NX - 1), 1 - j / (NZ - 1)); }   // 산을 바라보면 왼쪽이 +x
+    var ix2 = g.index.array; for (k = 0; k < ix2.length; k += 3) { var sw = ix2[k]; ix2[k] = ix2[k + 1]; ix2[k + 1] = sw; }
+    g.computeBoundingSphere(); g.userData.shared = true;
+    return MT;
+  }
+  function mtLight(u, d) {   // 그 자리의 밝기(햇빛 a, 하늘빛 b)와 기울기
+    var e = 1 / (MT.NX - 1), f = 1 / (MT.NZ - 1);
+    var gx = (mtSample(MT.h, u + e, d) - mtSample(MT.h, u - e, d)) / (2 * MT.W * e), gz = (mtSample(MT.h, u, d + f) - mtSample(MT.h, u, d - f)) / (2 * MT.D * f);
+    var l = 1 / Math.sqrt(1 + gx * gx + gz * gz), S = MT.sun;   // 여기서는 u가 커지는 쪽이 햇빛의 +x (그림자 계산과 같은 방향)
+    return { up: l, sun: Math.max(0, (-gx * S.x + S.y - gz * S.z) * l) * mtSample(MT.sh, u, d), cv: mtSample(MT.cv, u, d) };
+  }
+  function mtHaze(d) { return 0.08 + d * 0.32; }
+  var MT_PAL = {   // 숲 색 여럿, 정상 풀밭, 바위
+    spring: { f: [0x4c6a34, 0x67853f, 0x3b5530, 0x7f9a4c], g: 0x8d9558, r: 0x8a8378 },
+    summer: { f: [0x2f4c26, 0x40602c, 0x274122, 0x527036], g: 0x71854a, r: 0x857e73 },
+    autumn: { f: [0x8c4a24, 0xa8702f, 0x5d5a2e, 0x7a3522], g: 0xa8935c, r: 0x857c70 },
+    winter: { f: [0x5d534b, 0x6d625a, 0x3c473a, 0x52493f], g: 0x9a8d74, r: 0x77736f }
+  };
+  var MT_HAZE = lin(0xb3c5d6), MT_SNOW = lin(0xf1f5fa);
   var mountCache = {};
   function mountainTex(season) {
     if (mountCache[season]) return mountCache[season];
-    var C = { spring: ['#7f9a78', '#5f8062', '#4c6b52', '#3f5c47'], summer: ['#6f9463', '#517c50', '#3f6644', '#33573b'],
-              autumn: ['#9a8a66', '#84704f', '#6b5a42', '#57493a'], winter: ['#8f98ac', '#737d92', '#5d677c', '#4b556a'] }[season] || null;
-    if (!C) C = ['#6f9463', '#517c50', '#3f6644', '#33573b'];
-    var t = canvasTex(1536, 512, function (g, w, h) {
-      var r = rnd(173), winter = season === 'winter';
-      function ridge(pts, jit) {   // 꼭짓점 사이를 잘게 나눠 울퉁불퉁한 능선으로
-        var out = [];
-        for (var i = 0; i < pts.length - 1; i++) for (var k = 0; k < 14; k++) { var u = k / 14; out.push([(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u) * w, (pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u) * h + (r() - 0.5) * jit]); }
-        out.push([pts[pts.length - 1][0] * w, pts[pts.length - 1][1] * h]);
-        return out;
+    mtBuild();
+    var pal = MT_PAL[season] || MT_PAL.summer, F = pal.f.map(lin), G = lin(pal.g), R = lin(pal.r), winter = season === 'winter', n1 = MT.n1, n2 = MT.n2;
+    var enc = new Uint8Array(1025); for (var e = 0; e < 1025; e++) enc[e] = Math.round(255 * Math.pow(e / 1024, 1 / 2.2));
+    var t = canvasTex(MT.TW, MT.TH, function (g, w, h) {
+      var im = g.createImageData(w, h), D = im.data;
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var u = x / (w - 1), d = y / (h - 1), X = u * MT.W, Z = d * MT.D, hh = mtSample(MT.h, u, d) / MT.H, L = mtLight(u, d);
+        var big = n1(X / 13, Z / 13), mid = n2(X / 4.2, Z / 4.2), fine = n1(X / 1.15, Z / 1.15), tiny = n2(X / 0.55, Z / 0.55);
+        var pick = big * 0.6 + mid * 0.4 + (fine - 0.5) * 0.5, c1 = F[pick < 0.42 ? 2 : pick < 0.54 ? 0 : pick < 0.66 ? 1 : 3];
+        var grass = Math.min(1, Math.max(0, (hh - 0.8 + (big - 0.5) * 0.3) * 7)) * 0.85;
+        var rock = Math.min(1, Math.max(0, (0.72 - L.up + (mid - 0.5) * 0.16 + Math.max(0, hh - 0.6) * 0.12) * 9));
+        var tex = 0.55 + fine * 0.6 + tiny * 0.3, cr = c1.r * tex, cg = c1.g * tex, cb = c1.b * tex;
+        cr += (G.r * (0.8 + fine * 0.4) - cr) * grass; cg += (G.g * (0.8 + fine * 0.4) - cg) * grass; cb += (G.b * (0.8 + fine * 0.4) - cb) * grass;
+        var rk = 0.6 + n1(X / 0.8, Z / 5) * 0.7; cr += (R.r * rk - cr) * rock; cg += (R.g * rk - cg) * rock; cb += (R.b * rk - cb) * rock;
+        if (winter) { var sn = Math.min(1, Math.max(0, (hh - 0.42 + (big - 0.5) * 0.35 - L.cv * 0.07 + (L.up - 0.8) * 1.1) * 3)) * (0.55 + 0.45 * fine) * (1 - rock * 0.7) + (1 - hh) * 0.12 * tiny; cr += (MT_SNOW.r - cr) * sn; cg += (MT_SNOW.g - cg) * sn; cb += (MT_SNOW.b - cb) * sn; }
+        var ao = Math.min(1.12, Math.max(0.45, 0.92 + L.cv * 0.13)), sun = L.sun * 1.35 * ao, sky = 0.34 * ao, hz = mtHaze(d);
+        cr = cr * (sun * 1.06 + sky * 0.85); cg = cg * (sun + sky); cb = cb * (sun * 0.86 + sky * 1.3);
+        var o = (y * w + x) * 4;
+        D[o] = enc[Math.min(1024, (cr + (MT_HAZE.r - cr) * hz) * 1024) | 0]; D[o + 1] = enc[Math.min(1024, (cg + (MT_HAZE.g - cg) * hz) * 1024) | 0]; D[o + 2] = enc[Math.min(1024, (cb + (MT_HAZE.b - cb) * hz) * 1024) | 0]; D[o + 3] = 255;
       }
-      function fill(line, col) { g.beginPath(); g.moveTo(line[0][0], h); line.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineTo(line[line.length - 1][0], h); g.closePath(); if (col) { g.fillStyle = col; g.fill(); } }
-      g.clearRect(0, 0, w, h);
-      // 큰 산 몸통
-      var main = ridge([[0, 0.78], [0.1, 0.66], [0.22, 0.5], [0.31, 0.36], [0.4, 0.22], [0.46, 0.15], [0.53, 0.13], [0.6, 0.16], [0.66, 0.22], [0.72, 0.3], [0.78, 0.29], [0.82, 0.25], [0.87, 0.31], [0.94, 0.5], [1, 0.7]], 7);
-      var gr = g.createLinearGradient(0, h * 0.12, 0, h); gr.addColorStop(0, C[0]); gr.addColorStop(0.55, C[1]); gr.addColorStop(1, C[1]);
-      fill(main, gr);
-      g.save(); fill(main); g.clip();
-      for (var i = 0; i < 90; i++) {   // 골짜기 그늘과 능선 빛 (정상에서 아래로 갈라지는 주름)
-        var sx = w * (0.08 + r() * 0.86), sy = h * (0.14 + r() * 0.45), len = h * (0.12 + r() * 0.3), dx = (sx - w * 0.53) * (0.25 + r() * 0.5);
-        g.strokeStyle = (i % 2 ? 'rgba(0,0,0,' : 'rgba(255,255,255,') + (0.05 + r() * 0.09) + ')'; g.lineWidth = 4 + r() * 16;
-        g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(sx + dx * 0.4, sy + len * 0.5, sx + dx, sy + len); g.stroke();
-      }
-      if (winter) {   // 정상부에 내려앉은 눈 (아래로 갈수록 성기게)
-        for (var n = 0; n < 3200; n++) { var nx = w * (0.28 + r() * 0.6), ny = h * (0.1 + Math.pow(r(), 2.2) * 0.3); g.fillStyle = 'rgba(246,248,252,' + (0.12 + r() * 0.3) + ')'; g.beginPath(); g.ellipse(nx, ny, 5 + r() * 16, 2 + r() * 5, (nx - w * 0.53) / w * 1.2, 0, 6.3); g.fill(); }
-        g.fillStyle = 'rgba(246,248,252,0.75)'; fill(ridge([[0.36, 0.3], [0.42, 0.22], [0.47, 0.17], [0.53, 0.15], [0.6, 0.18], [0.65, 0.24], [0.7, 0.31]], 12), 'rgba(246,248,252,0.0)');
-        for (var st = 0; st < 40; st++) { var qx = w * (0.38 + r() * 0.34), ql = h * (0.06 + r() * 0.16); g.strokeStyle = 'rgba(246,248,252,' + (0.3 + r() * 0.4) + ')'; g.lineWidth = 3 + r() * 9; g.beginPath(); g.moveTo(qx, h * 0.2); g.lineTo(qx + (qx - w * 0.53) * 0.4, h * 0.2 + ql); g.stroke(); }
-      } else {   // 숲의 얼룩
-        for (var f = 0; f < 1800; f++) { g.fillStyle = 'rgba(' + (r() < 0.5 ? '20,50,25,' : '200,220,150,') + r() * 0.1 + ')'; g.beginPath(); g.arc(r() * w, h * (0.14 + r() * 0.8), 4 + r() * 10, 0, 6.3); g.fill(); }
-      }
-      // 봉우리 바로 아래의 바위기둥 무리 (주상절리): 정상 능선 밑에 세로로 선 회색 돌기둥이 들쭉날쭉
-      [[0.395, 0.455, 0.225, 0.075], [0.47, 0.565, 0.165, 0.08], [0.585, 0.645, 0.2, 0.075], [0.795, 0.835, 0.27, 0.05]].forEach(function (b) {
-        for (var x = b[0] * w; x < b[1] * w;) {
-          var cw = 3 + r() * 5, ch = h * b[3] * (0.35 + r() * 0.65), base = h * (b[2] + b[3]) + (r() - 0.5) * 10 + Math.sin(x / 40) * 5, tone = 108 + Math.floor(r() * 62);
-          if (r() < 0.82) {
-            g.fillStyle = 'rgb(' + tone + ',' + (tone - 3) + ',' + (tone - 9) + ')'; g.fillRect(x, base - ch, cw, ch);
-            g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x, base - ch, 1.5, ch); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + cw - 1.5, base - ch, 1.5, ch);
-            if (winter) { g.fillStyle = 'rgba(246,248,252,0.85)'; g.fillRect(x, base - ch, cw, 3); }
-          }
-          x += cw + (r() < 0.2 ? 4 + r() * 8 : 0.5);
-        }
-        for (var bsh = 0; bsh < 70; bsh++) { g.fillStyle = winter ? 'rgba(235,240,246,' + (0.4 + r() * 0.4) + ')' : (r() < 0.5 ? C[1] : C[2]); g.beginPath(); g.arc(w * (b[0] - 0.01 + r() * (b[1] - b[0] + 0.02)), h * (b[2] + b[3]) + (r() - 0.3) * 16, 3 + r() * 6, 0, 6.3); g.fill(); }   // 기둥 밑동의 수풀
-      });
-      g.restore();
-      // 오른쪽 봉우리의 송신탑
-      g.strokeStyle = 'rgba(70,74,84,0.9)'; g.lineWidth = 2; [[0.815, 0.25, 26], [0.826, 0.255, 18]].forEach(function (a) { g.beginPath(); g.moveTo(a[0] * w, a[1] * h); g.lineTo(a[0] * w, a[1] * h - a[2]); g.stroke(); });
-      // 앞의 낮은 산줄기 둘 (가까울수록 짙게)
-      fill(ridge([[0, 0.7], [0.08, 0.63], [0.16, 0.68], [0.25, 0.6], [0.34, 0.66], [0.43, 0.61], [0.5, 0.67], [0.6, 0.62], [0.7, 0.68], [0.8, 0.61], [0.9, 0.66], [1, 0.62]], 9), C[2]);
-      fill(ridge([[0, 0.8], [0.1, 0.76], [0.2, 0.8], [0.3, 0.74], [0.42, 0.79], [0.55, 0.75], [0.66, 0.8], [0.77, 0.75], [0.88, 0.8], [1, 0.76]], 8), C[3]);
-      for (var tr = 0; tr < 700; tr++) { g.fillStyle = 'rgba(' + (winter ? '230,235,242,' : '15,40,22,') + (0.1 + r() * 0.2) + ')'; g.beginPath(); g.arc(r() * w, h * (0.64 + r() * 0.36), 3 + r() * 6, 0, 6.3); g.fill(); }
+      g.putImageData(im, 0, 0);
     });
     mountCache[season] = t;
     return t;
+  }
+  function mtShade(g, lo, round) {   // 나무 모양에 구운 명암 (아래·오른쪽이 어둡게)
+    if (g.index) g = g.toNonIndexed();
+    g.computeVertexNormals(); g.computeBoundingBox();
+    var P = g.attributes.position, N = g.attributes.normal, y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y, C = new Float32Array(P.count * 3), nv = new T.Vector3();
+    if (round) for (var k = 0; k < P.count; k++) { nv.set(P.getX(k), (P.getY(k) - (y0 + y1) / 2) * 0.8, P.getZ(k)).normalize(); N.setXYZ(k, nv.x, nv.y, nv.z); }   // 각진 면이 보이지 않게 둥근 명암
+    for (var i = 0; i < P.count; i++) { var v = lo + (1 - lo) * (P.getY(i) - y0) / (y1 - y0); v *= 0.72 + 0.5 * Math.max(0, N.getX(i) * 0.7 + N.getY(i) * 0.5 - N.getZ(i) * 0.5); C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = v; }
+    g.setAttribute('color', new T.BufferAttribute(C, 3)); g.userData.shared = true;
+    return g;
+  }
+  function mtForest() {   // 산비탈의 나무와 정상 밑 바위기둥 (자리는 한 번만 정한다)
+    if (MT.trees) return MT.trees;
+    var r = rnd(6151), sets = [[], [], [], []], u, d;
+    for (var q = 0; q < 30000 && sets[0].length + sets[1].length + sets[3].length < 12500; q++) {
+      u = 0.03 + r() * 0.94; d = 0.02 + Math.pow(r(), 1.25) * 0.68;
+      var hh = mtSample(MT.h, u, d), L = mtLight(u, d), a = hh / MT.H;
+      if (L.up < 0.66 || a > 0.9 || r() < (a - 0.45) * 2) continue;
+      sets[r() < 0.34 ? 1 : d < 0.13 ? 3 : 0].push({ u: u, d: d, y: hh, s: (0.85 + r() * 0.85) * (1 - a * 0.35), L: L, t: r(), p: MT.n1(u * MT.W / 13, d * MT.D / 13) });
+    }
+    [[0.4, 0.455], [0.475, 0.56], [0.585, 0.64], [0.795, 0.835]].forEach(function (b) {   // 주상절리: 정상 바로 아래에 무리 지어 선 돌기둥
+      for (u = b[0]; u < b[1]; u += (0.8 + r() * 0.7) / MT.W) {
+        var top = 0.3, best = 0; for (d = 0.3; d < 0.85; d += 0.01) { var v = mtSample(MT.h, u, d); if (v > best) { best = v; top = d; } }
+        for (var k = 0; k < 2; k++) { if (r() < 0.16) continue; var dd = top - 0.055 - k * 0.012 - r() * 0.012; sets[2].push({ u: u, d: dd, y: mtSample(MT.h, u, dd) - 1, s: 0.42 + r() * 0.3, H: (2 + r() * 2.4) * (k ? 0.7 : 1), L: mtLight(u, dd), t: r(), p: 0 }); }
+      }
+    });
+    function broad(det) {   // 울퉁불퉁한 활엽수 머리
+      var g = new T.IcosahedronGeometry(1, det), bp = g.attributes.position, j = mtNoise(77);
+      for (var i = 0; i < bp.count; i++) { var m = 0.8 + 0.42 * j(bp.getX(i) * 2.3 + 9, bp.getY(i) * 2.3 + bp.getZ(i) * 3.1 + 20); bp.setXYZ(i, bp.getX(i) * m, bp.getY(i) * m * 0.95 + 0.55, bp.getZ(i) * m); }
+      return g;
+    }
+    var con = new T.ConeGeometry(0.62, 3, 7, 1, true); con.translate(0, 1.3, 0);
+    var col = new T.CylinderGeometry(0.92, 1, 1, 6); col.translate(0, 0.5, 0);
+    MT.trees = [[mtShade(broad(0), 0.4, true), sets[0]], [mtShade(con, 0.4, true), sets[1]], [mtShade(col, 0.5), sets[2]], [mtShade(broad(1), 0.4, true), sets[3]]];
+    return MT.trees;
+  }
+  function mtPaintTrees(im, kind, season) {   // 계절 색: 나무마다 조금씩 다르게, 그 자리의 햇빛과 안개를 그대로
+    var pal = MT_PAL[season] || MT_PAL.summer, F = pal.f.map(lin), R = lin(pal.r), pine = [lin(0x2c4630), lin(0x36523a)], winter = season === 'winter', c = new T.Color();
+    var blossom = lin(0xe6bcc6);
+    MT.trees[kind][1].forEach(function (o, i) {
+      if (kind === 2) c.copy(R).multiplyScalar(0.55 + o.t * 0.4);
+      else if (kind === 1) c.copy(pine[o.t < 0.5 ? 0 : 1]);
+      else { c.copy(F[Math.floor((o.p * 0.75 + o.t * 0.5) * 3.2) % 4]).multiplyScalar(0.95 + o.t * 0.5); if (season === 'spring' && o.t > 0.93 && o.y < MT.H * 0.35) c.copy(blossom); }
+      if (winter) c.lerp(MT_SNOW, kind === 2 ? 0.15 : Math.min(0.75, Math.max(0.06, o.y / MT.H * 1.1 - 0.2)) * (0.5 + o.t * 0.5));
+      var l = o.L.sun * 1.5 + 0.42, hz = mtHaze(o.d);
+      c.multiplyScalar(l).lerp(MT_HAZE, hz); im.setColorAt(i, c);
+    });
+    im.instanceColor.needsUpdate = true;
+  }
+  function addMountain(add, y, z, season) {
+    mtBuild(); mtForest();
+    add(new T.Mesh(MT.geo, CAMP.fuji), 0, y, z);
+    var q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), m = new T.Matrix4(), v = new T.Vector3(), sc = new T.Vector3();
+    MT.inst = MT.trees.map(function (tr, kind) {
+      var im = new T.InstancedMesh(tr[0], CAMP.fujiTree, tr[1].length); im.frustumCulled = false;
+      tr[1].forEach(function (o, i) { q.setFromAxisAngle(up, kind === 1 ? o.t * 6.28 : (o.t - 0.5) * 0.9); v.set(MT.W / 2 - o.u * MT.W, o.y - 0.25, o.d * MT.D); if (kind === 2) sc.set(o.s, o.H, o.s); else sc.setScalar(o.s); im.setMatrixAt(i, m.compose(v, q, sc)); });
+      mtPaintTrees(im, kind, season); add(im, 0, y, z); return im;
+    });
+    MT.season = season;
+    [[0.815, 9], [0.826, 6.5]].forEach(function (a) {   // 오른쪽 봉우리의 송신탑
+      var best = 0, bd = 0; for (var d = 0.3; d < 0.9; d += 0.01) { var hh = mtSample(MT.h, a[0], d); if (hh > best) { best = hh; bd = d; } }
+      add(new T.Mesh(new T.CylinderGeometry(0.1, 0.3, a[1], 5), CAMP.mast), MT.W / 2 - a[0] * MT.W, y + best + a[1] / 2 - 0.3, z + bd * MT.D);
+    });
   }
   var flareTex = canvasTex(128, 128, function (g, w, h) {   // 랜턴 불빛 (가운데 빛 + 가는 빛줄기)
     g.clearRect(0, 0, w, h);
@@ -1661,11 +1797,57 @@
       var x = r() * w, y2 = r() * h; g.beginPath(); g.moveTo(x, y2); g.quadraticCurveTo(x + (r() - 0.5) * 60, y2 + 30 + r() * 40, x + (r() - 0.5) * 30, y2 + 70 + r() * 60); g.stroke(); }
     g.fillStyle = 'rgba(0,0,0,0.1)'; for (var sx = 0; sx < w; sx += w / 4) g.fillRect(sx, 0, 1.5, h);   // 이음 솔기
   }, [4, 1]);
+  var gravelTex = canvasTex(256, 256, function (g, w, h) {   // 다져진 흙과 잔자갈
+    var r = rnd(263), i; g.fillStyle = '#d6d6d6'; g.fillRect(0, 0, w, h);
+    for (i = 0; i < 60; i++) { var x = r() * w, y = r() * h, d = 20 + r() * 40, c = r() < 0.5 ? '120,120,120' : '255,255,255', q = g.createRadialGradient(x, y, 1, x, y, d); q.addColorStop(0, 'rgba(' + c + ',0.22)'); q.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = q; g.fillRect(x - d, y - d, d * 2, d * 2); }
+    for (i = 0; i < 2600; i++) { var t = 110 + Math.floor(r() * 140), s = 0.8 + r() * 2.2; x = r() * w; y = r() * h; g.fillStyle = 'rgba(40,36,30,0.35)'; g.beginPath(); g.ellipse(x + 0.7, y + 0.8, s, s * 0.75, r() * 3, 0, 6.3); g.fill(); g.fillStyle = 'rgb(' + t + ',' + (t - 3) + ',' + (t - 8) + ')'; g.beginPath(); g.ellipse(x, y, s, s * 0.75, r() * 3, 0, 6.3); g.fill(); }
+  }, [1, 1]);
+  var blobTex = canvasTex(64, 64, function (g) { var q = g.createRadialGradient(32, 32, 2, 32, 32, 32); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.45, 'rgba(255,255,255,0.75)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); });
+  function groundShade(into, list, y) {   // 물건 밑의 그늘 [x, z, 가로 반지름, 세로 반지름, 돌림]
+    if (!list.length) return;
+    var g = new T.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2);
+    var im = new T.InstancedMesh(g, CAMP.shade, list.length), m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+    list.forEach(function (o, i) { im.setMatrixAt(i, m.compose(new T.Vector3(o[0], y, o[1]), q.setFromAxisAngle(up, o[4] || 0), new T.Vector3(o[2], 1, o[3]))); });
+    im.frustumCulled = false; im.renderOrder = -1; into.add(im);
+  }
+  function tube(a, b, rad) {   // 두 점을 잇는 가는 관 (mergeGeos용)
+    var A = new T.Vector3(a[0], a[1], a[2]), B = new T.Vector3(b[0], b[1], b[2]), d = B.clone().sub(A), l = d.length();
+    return [new T.CylinderGeometry(rad, rad, l, 6), new T.Matrix4().compose(A.add(B).multiplyScalar(0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1))];
+  }
+  // 접이식 캠핑 의자 (앞은 +z): 늘어진 천 좌판·등받이, X자 다리, 나무 팔걸이
+  var CHAIR_GEO = (function () {
+    var seat = new T.BoxGeometry(0.54, 0.02, 0.48, 8, 1, 2), back = new T.BoxGeometry(0.54, 0.52, 0.02, 8, 3, 1), i, p = seat.attributes.position;
+    for (i = 0; i < p.count; i++) p.setY(i, p.getY(i) - 0.05 * (1 - Math.pow(p.getX(i) / 0.27, 2)));
+    p = back.attributes.position; for (i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - 0.05 * (1 - Math.pow(p.getX(i) / 0.27, 2)));
+    seat.computeVertexNormals(); back.computeVertexNormals();
+    var fr = [];
+    [-0.28, 0.28].forEach(function (x) {
+      fr.push(tube([x, 0, 0.27], [x, 0.47, -0.22], 0.012), tube([x, 0, -0.27], [x, 0.62, 0.22], 0.012), tube([x, 0.4, -0.2], [x, 1.02, -0.36], 0.012), tube([x, 0.44, -0.24], [x, 0.44, 0.24], 0.01));
+    });
+    fr.push(tube([-0.28, 0.02, 0.26], [0.28, 0.02, 0.26], 0.01), tube([-0.28, 0.02, -0.26], [0.28, 0.02, -0.26], 0.01), tube([-0.28, 1.01, -0.355], [0.28, 1.01, -0.355], 0.01));
+    return { cloth: mergeGeos([[seat, xf(0, 0.455, 0, 0.06)], [back, xf(0, 0.76, -0.285, -0.24)]]), frame: mergeGeos(fr),
+      wood: mergeGeos([-0.3, 0.3].map(function (x) { return [new T.BoxGeometry(0.05, 0.022, 0.46), xf(x, 0.64, 0, 0.02)]; })) };
+  })();
+  var TUFT_GEO = (function () {   // 풀 한 포기: 휘어진 잎 일곱
+    var P = [], N = [], C = [], r = rnd(83);
+    for (var i = 0; i < 7; i++) { var a = r() * 6.28, h = 0.1 + r() * 0.12, l = 0.03 + r() * 0.09, bx = (r() - 0.5) * 0.07, bz = (r() - 0.5) * 0.07, cx = Math.cos(a), cz = Math.sin(a), w = 0.008;
+      P.push(bx - cz * w, 0, bz + cx * w, bx + cz * w, 0, bz - cx * w, bx + cx * l, h, bz + cz * l); N.push(0, 1, 0, 0, 1, 0, 0, 1, 0); C.push(0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 1.25, 1.25, 1.1); }
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.userData.shared = true;
+    return g;
+  })();
+  function sagCone(r0, h, sides, sag) {   // 폴대에 걸린 천 원뿔: 가운데가 안으로 처지고, 골마다 살짝 팬다. sides가 있으면 각진 텐트(앞은 면의 가운데)
+    var g = new T.ConeGeometry(r0, h, 48, 12, true), p = g.attributes.position, st = Math.PI * 2 / sides;
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = y / h + 0.5, a = Math.atan2(x, z), e = a - Math.round(a / st) * st, k = (1 - sag * Math.sin(Math.PI * t)) * Math.cos(st / 2) / Math.cos(e) * (1 + 0.02 * Math.pow(Math.abs(e) / (st / 2), 6));
+      p.setXYZ(i, x * k, y, z * k);
+    }
+    g.computeVertexNormals(); return g;
+  }
   var CAMP = {
     water: new T.MeshStandardMaterial({ map: waterTex, color: 0x4f86a8, roughness: 0.12, metalness: 0.55 }),   // 물결 사진(법선)은 photoTextures()
     bank: new T.MeshStandardMaterial({ color: 0x8e8a80, roughness: 0.95 }),
     wood: new T.MeshStandardMaterial({ color: 0x8a6645, roughness: 0.85 }),
-    dirt: new T.MeshStandardMaterial({ color: 0xb09a78, roughness: 1 }),
+    dirt: new T.MeshStandardMaterial({ color: 0xb09a78, map: gravelTex, roughness: 1 }),
     tent: TENT_COLORS.map(function (c) { return new T.MeshStandardMaterial({ color: c, map: tentTex, roughness: 0.92, side: T.DoubleSide, emissive: 0x000000 }); }),
     trim: new T.MeshStandardMaterial({ color: 0x6b5644, roughness: 0.9, side: T.DoubleSide }),          // 치마·처마 띠·끝 천
     inside: new T.MeshStandardMaterial({ color: 0x2a221b, roughness: 1, side: T.DoubleSide, emissive: 0x000000 }),   // 열린 문 안쪽 (밤엔 불빛)
@@ -1680,12 +1862,17 @@
     lamp: new T.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0x000000, emissiveIntensity: 2.2, roughness: 0.4 }),
     flame: new T.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.9, fog: false }),
     stone: new T.MeshStandardMaterial({ color: 0x6f6b66, roughness: 1, flatShading: true }),
-    pine: [0x2f5a3c, 0x3a6a45, 0x274d35].map(function (c) { return new T.MeshStandardMaterial({ color: c, roughness: 1, map: needleTex, side: T.DoubleSide }); }),
+    pine: [0x2f5a3c, 0x3a6a45, 0x274d35].map(function (c) { return new T.MeshStandardMaterial({ color: c, roughness: 1, map: needleTex, alphaTest: 0.38, vertexColors: true, side: T.DoubleSide }); }),
+    tuft: new T.MeshStandardMaterial({ color: 0x68863c, roughness: 1, side: T.DoubleSide, vertexColors: true }),
+    shade: new T.MeshBasicMaterial({ map: blobTex, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }),
+    sling: [0x7d8466, 0xb58a55, 0x3f566e].map(function (c) { return new T.MeshStandardMaterial({ color: c, map: fabricTex, roughness: 1, side: T.DoubleSide }); }),
     hammock: new T.MeshStandardMaterial({ color: 0x3b6fb0, roughness: 0.9, side: T.DoubleSide }),
     chair: new T.MeshStandardMaterial({ color: 0x4a5a48, roughness: 0.9 }),
     cooler: new T.MeshStandardMaterial({ color: 0xd9e4ea, roughness: 0.6 }),
     lot: new T.MeshStandardMaterial({ color: 0x77736c, roughness: 1 }),
-    fuji: new T.MeshBasicMaterial({ map: mountainTex('summer'), alphaTest: 0.5, fog: false, side: T.DoubleSide }),
+    fuji: new T.MeshBasicMaterial({ color: 0xffffff, fog: false }),   // 그림은 계절이 정해질 때 mountainTex()가
+    fujiTree: new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false }),
+    mast: new T.MeshBasicMaterial({ color: 0x6d747c, fog: false }),
     flare: new T.SpriteMaterial({ map: flareTex, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })
   };
   Object.keys(CAMP).forEach(function (k) { [].concat(CAMP[k]).forEach(function (m) { m.userData.keep = true; m.userData.envSet = true; }); });
@@ -1695,9 +1882,9 @@
   [domeGeo, tipiGeo, pineGeo, rockGeo, bulbGeo, flameGeo, tankGeo].forEach(function (gq) { gq.userData.shared = true; });
   function campTint(o, f, envOut) {   // applyOutside에서: 시간·계절·날씨에 맞춰 강·캠핑장 색과 불빛
     var night = o.time === 'night', dusk = o.time === 'dusk', grey = o.weather !== 'clear', winter = o.season === 'winter', lit = night || dusk || grey;
-    function tint(m, hex) { m.color.setHex(hex).multiplyScalar(f); }
+    function tint(m, hex) { m.color.setHex(hex).convertSRGBToLinear().multiplyScalar(f); }
     tint(CAMP.water, night ? 0x6f8fd0 : dusk ? 0xc98f7a : grey ? 0x6f8794 : 0x4f86a8); CAMP.water.envMapIntensity = Math.max(0.15, envOut * 3);
-    tint(CAMP.bank, winter ? 0xdfe3e6 : 0x8e8a80); tint(CAMP.wood, 0x8a6645); tint(CAMP.dirt, winter ? 0xe6e6e2 : 0xb09a78);
+    tint(CAMP.bank, winter ? 0xdfe3e6 : 0x8e8a80); tint(CAMP.wood, winter ? 0x8d8375 : 0x86725a); tint(CAMP.dirt, winter ? 0xe6e6e2 : 0xb09a78);
     CAMP.tent.forEach(function (m, i) {   // 밤에는 안에 켠 랜턴으로 천이 주황빛으로 비친다
       tint(m, TENT_COLORS[i]);
       m.emissive.setHex(night ? 0xff9a3a : dusk ? 0x7a3a10 : 0x000000); m.emissiveIntensity = night ? (i > 1 && i !== 5 && i !== 6 ? 0.18 : 0.42) : 0.25;   // 밝은 면 텐트가 더 환하게 비친다
@@ -1709,10 +1896,12 @@
     [CAMP.trim, CAMP.mesh, CAMP.frame, CAMP.cushion, CAMP.rug, CAMP.steel, CAMP.inside].forEach(function (m) { m.envMapIntensity = envOut; });
     tint(CAMP.canopy, 0x3f7a55); tint(CAMP.stone, 0x6f6b66); tint(CAMP.hammock, 0x3b6fb0); tint(CAMP.chair, 0x4a5a48); tint(CAMP.cooler, 0xd9e4ea); tint(CAMP.lot, winter ? 0xd8dadb : 0x77736c); CAMP.lot.envMapIntensity = envOut;
     if (HORSE.mats) HORSE.mats.forEach(function (m) { m.color.setHex(m.userData.base).multiplyScalar(Math.max(0.2, f)); m.envMapIntensity = envOut; });
-    CAMP.pine.forEach(function (m, i) { tint(m, winter ? [0x9fb0a4, 0xaebcb2, 0x8fa398][i] : [0x2f5a3c, 0x3a6a45, 0x274d35][i]); });
+    CAMP.pine.forEach(function (m, i) { tint(m, winter ? [0x9fb0a4, 0xaebcb2, 0x8fa398][i] : [0x47704a, 0x548055, 0x3c6344][i]); }); tint(CAMP.tuft, winter ? 0xcfcdbd : o.season === 'autumn' ? 0x9a8a4c : o.season === 'spring' ? 0x7f9a4c : 0x68863c);
+    [0x7d8466, 0xb58a55, 0x3f566e].forEach(function (c, i) { tint(CAMP.sling[i], c); }); CAMP.shade.opacity = night ? 0.28 : dusk ? 0.4 : grey ? 0.3 : 0.55;
     CAMP.lamp.emissive.setHex(lit ? 0xffc46a : 0x000000);
     CAMP.flare.opacity = night ? 0.7 : dusk ? 0.35 : 0;
-    CAMP.fuji.color.setHex(night ? 0x3d4270 : dusk ? 0xf2b9a0 : grey ? 0xc3c8cf : 0xffffff);
+    CAMP.fuji.color.setHex(night ? 0x1b2340 : dusk ? 0xd89a8c : grey ? 0xb4bac2 : 0xffffff); CAMP.fujiTree.color.copy(CAMP.fuji.color); CAMP.mast.color.setHex(0x6d747c).multiply(CAMP.fuji.color);
+    if (MT.inst && MT.season !== o.season) { MT.season = o.season; MT.inst.forEach(function (im, k) { mtPaintTrees(im, k, o.season); }); }
     var mt = mountainTex(o.season); if (CAMP.fuji.map !== mt) { CAMP.fuji.map = mt; CAMP.fuji.needsUpdate = true; }
     [CAMP.bank, CAMP.wood, CAMP.dirt, CAMP.canopy, CAMP.stone, CAMP.hammock, CAMP.chair, CAMP.cooler].concat(CAMP.tent, CAMP.pine).forEach(function (m) { m.envMapIntensity = envOut; });
     if (campFx) { campFx.night = night ? 1 : dusk ? 0.6 : grey ? 0.4 : 0.25; campFx.dark = night; }
@@ -1756,19 +1945,38 @@
         var fl = new T.Sprite(CAMP.flare); fl.scale.set(1.3, 1.3, 1); add(fl, rx, gy + 2.5, lz);
       });
     });
-    // 먼 산 (경치 그림 바로 앞의 큰 판) + 캠핑장 뒤 침엽수 숲
-    var fuji = new T.Mesh(new T.PlaneGeometry(250, 83), CAMP.fuji); fuji.rotation.y = Math.PI; add(fuji, 0, gy + 41.5 - 16, farZ);   // 아래 산줄기는 숲 뒤로 내려 앉힌다
-    function pine(x, z, s) {
-      var tr = new T.Mesh(pineTrunkGeo, M.trunk); tr.scale.setScalar(s * 0.8); add(tr, x, gy, z);
-      var pn = new T.Mesh(pineTreeGeo, CAMP.pine[Math.floor(r() * 3)]); pn.scale.set(s * (0.72 + r() * 0.16), s * (0.74 + r() * 0.2), s * (0.72 + r() * 0.16)); pn.rotation.y = r() * 6; add(pn, x, gy - 0.3 * s, z);
-    }
+    // 먼 산 (경치 원통 너머까지 이어지는 입체 지형) + 캠핑장 뒤 침엽수 숲
+    addMountain(add, gy - 0.6, campZ1 + 11, (OUT || resolveOutside()).season);
+    var pines = [];   // [x, z, 크기, 색, 돌림]
+    function pine(x, z, s) { pines.push([x, z, s * (0.8 + r() * 0.2), Math.floor(r() * 3), r() * 6]); }
     for (var fx = -SCENE_R + 10; fx < SCENE_R - 10; fx += 3.2 + r() * 2.5) pine(fx, campZ1 + 13 + r() * 10, 1.3 + r() * 1.5);
     [1, -1].forEach(function (side) {   // 강 건너 길 바깥쪽도 숲
       for (var tz = z1 + 3; tz < campZ1 + 4; tz += 3.5 + r() * 2.5) for (var k = 0; k < 2; k++) pine(side * (w / 2 + 21 + k * 6 + r() * 5), tz + r() * 2, 1.2 + r() * 1.2);
     });
+    (function () {
+      var m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), tr = new T.InstancedMesh(pineTrunkGeo, M.trunk, pines.length);
+      pines.forEach(function (o, k) { tr.setMatrixAt(k, m.compose(new T.Vector3(o[0], gy, o[1]), q.setFromAxisAngle(up, o[4]), new T.Vector3(o[2], o[2], o[2]))); });
+      tr.frustumCulled = false; parent.add(tr);
+      CAMP.pine.forEach(function (mat, c) {
+        var L = pines.filter(function (o) { return o[3] === c; }), im = new T.InstancedMesh(pineTreeGeo, mat, L.length);
+        L.forEach(function (o, k) { im.setMatrixAt(k, m.compose(new T.Vector3(o[0], gy - 0.3 * o[2], o[1]), q.setFromAxisAngle(up, o[4]), new T.Vector3(o[2], o[2] * (0.92 + o[4] * 0.04), o[2]))); });
+        im.frustumCulled = false; parent.add(im);
+      });
+    })();
+    var shades = pines.map(function (o) { return [o[0] + 0.5 * o[2], o[1] - 0.4 * o[2], 1.75 * o[2], 1.75 * o[2], 0]; });   // 땅에 닿는 그늘 자리 (끝에서 한꺼번에)
+    function path(wd, dp, x, y, z) {   // 흙길: 가장자리가 들쭉날쭉한 땅바닥
+      var nx = Math.max(2, Math.round(wd / 0.6)), nz = Math.max(2, Math.round(dp / 0.6)), g = new T.PlaneGeometry(wd, dp, nx, nz), p = g.attributes.position, u = g.attributes.uv, m, i;
+      g.rotateX(-Math.PI / 2);
+      for (i = 0; i < p.count; i++) {
+        var px = p.getX(i), pz = p.getZ(i); u.setXY(i, (px + x) / 1.7, (pz + z) / 1.7);
+        if (Math.abs(Math.abs(px) - wd / 2) < 0.01) px += (Math.sin((pz + z) * 1.7) * 0.5 + r() - 0.5) * 0.34; if (Math.abs(Math.abs(pz) - dp / 2) < 0.01) pz += (Math.sin((px + x) * 1.7) * 0.5 + r() - 0.5) * 0.34;
+        p.setX(i, px); p.setZ(i, pz);
+      }
+      m = new T.Mesh(g, CAMP.dirt); return add(m, x, y, z);
+    }
     // 캠핑장: 다리에서 이어지는 흙길, 텐트·타프·차·랜턴·모닥불·해먹
-    plane(3.6, campZ1 - z1 - 6, CAMP.dirt, 0, gy + 0.015, z1 + (campZ1 - z1 - 6) / 2);
-    plane(hw * 1.7, 3, CAMP.dirt, 0, gy + 0.014, z1 + 15);
+    path(3.2, campZ1 - z1 - 6, 0, gy + 0.02, z1 + (campZ1 - z1 - 6) / 2);
+    path(hw * 1.7, 2.6, 0, gy + 0.016, z1 + 15);
     function block(x, z, rad) { if (RV) RV.blocks.push({ x: x, z: z, r: rad }); }
     function lantern(x, z, hgt) {
       ubox(0.06, hgt, 0.06, M.pole, x, gy + hgt / 2, z);
@@ -1786,16 +1994,16 @@
       function tri(w0, h0, m) { var sh = new T.Shape(); sh.moveTo(-w0 / 2, 0); sh.lineTo(w0 / 2, 0); sh.lineTo(0, h0); sh.closePath(); return new T.Mesh(new T.ShapeGeometry(sh), m); }
       var rp = [], k0, a0;
       if (kind === 0) {   // 벨 텐트: 낮은 둥근 벽 + 원뿔 지붕, 앞에 ㅅ자 문
-        gm(new T.CylinderGeometry(2.2, 2.2, 0.75, 12, 1, true), mat, 1, 1, 1, 0, 0.375, 0);
-        gm(new T.ConeGeometry(2.34, 2.25, 12, 1, true), mat, 1, 1, 1, 0, 0.75 + 1.125, 0);
-        gm(new T.CylinderGeometry(2.36, 2.36, 0.06, 12, 1, true), CAMP.trim, 1, 1, 1, 0, 0.75, 0);   // 처마 띠
+        gm(new T.CylinderGeometry(2.2, 2.26, 0.75, 36, 1, true), mat, 1, 1, 1, 0, 0.375, 0);
+        gm(sagCone(2.42, 2.25, 12, 0.045), mat, 1, 1, 1, 0, 0.75 + 1.125, 0);
+        gm(new T.CylinderGeometry(2.37, 2.37, 0.09, 36, 1, true), CAMP.trim, 1, 1, 1, 0, 0.75, 0);   // 처마 띠
         gm(new T.ConeGeometry(0.22, 0.3, 12), CAMP.trim, 1, 1, 1, 0, 3.05, 0); gm(unitBox, M.pole, 0.04, 0.25, 0.04, 0, 3.3, 0);
         var door = tri(1.25, 1.75, CAMP.inside); door.position.set(0, 0.02, 2.14); door.rotation.x = -0.36; g.add(door);
         [-1, 1].forEach(function (sd) { var fl = gm(unitBox, mat, 0.16, 1.5, 0.05, sd * 0.5, 0.8, 2.0); fl.rotation.set(-0.36, 0, sd * 0.33); gm(unitBox, M.pole, 0.035, 1.85, 0.035, sd * 0.33, 0.9, 1.93).rotation.set(-0.36, 0, sd * 0.34); });
         for (k0 = 0; k0 < 12; k0++) { a0 = (k0 + 0.5) / 12 * Math.PI * 2; if (Math.abs(Math.sin(a0)) < 0.3 && Math.cos(a0) > 0) continue; rp.push(Math.sin(a0) * 2.34, 0.75, Math.cos(a0) * 2.34, Math.sin(a0) * 3.5, 0, Math.cos(a0) * 3.5); }
         ropes(rp); block(x, z, 2.4);
       } else if (kind === 1) {   // 티피(피라미드): 여덟 면 원뿔 + 아래 치마, 앞면 지퍼 문 한쪽을 걷어 올림
-        var cone = new T.ConeGeometry(2.3, 3.4, 8, 1, true); cone.rotateY(Math.PI / 8);
+        var cone = sagCone(2.3, 3.4, 8, 0.03);
         var sk = new T.CylinderGeometry(2.3, 2.3, 0.28, 8, 1, true); sk.rotateY(Math.PI / 8);
         gm(cone, mat, 1, 1, 1, 0, 0.28 + 1.7, 0); gm(sk, CAMP.trim, 1, 1, 1, 0, 0.14, 0);
         gm(new T.ConeGeometry(0.3, 0.42, 8), CAMP.trim, 1, 1, 1, 0, 3.55, 0); gm(unitBox, M.pole, 0.04, 0.3, 0.04, 0, 3.85, 0);
@@ -1841,13 +2049,13 @@
         [-1, 1].forEach(function (s) { [-2.3, 2.3].forEach(function (pz) { gm(unitBox, M.pole, 0.05, 1.3, 0.05, s * 2.45, 0.65, pz); rp.push(s * 2.45, 1.3, pz, s * 3.5, 0, pz + (pz > 0 ? 0.8 : -0.8)); }); });
         rp.push(0, 2.78, -2.3, 0, 2.78, 2.3); ropes(rp);
       }
+      shades.push(kind === 2 ? [x + 0.3, z - 0.3, 2.3, 3.6, ry] : kind === 4 ? [x + 0.4, z - 0.4, 3.0, 3.0, ry] : kind === 3 ? [x + 0.2, z - 0.2, 1.95, 1.95, ry] : [x + 0.35, z - 0.35, 3.1, 3.1, 0]);
       return g;
     }
     function chair(x, z, rot, free) {   // 캠핑 의자 (빈 의자는 앉을 수 있다)
       var g = new T.Group(); g.position.set(x, gy, z); g.rotation.y = rot; parent.add(g);
-      var s = new T.Mesh(unitBox, CAMP.chair); s.scale.set(0.5, 0.05, 0.46); s.position.y = 0.42; g.add(s);
-      var b = new T.Mesh(unitBox, CAMP.chair); b.scale.set(0.5, 0.5, 0.05); b.position.set(0, 0.68, -0.24); b.rotation.x = -0.18; g.add(b);
-      [[-0.23, -0.2], [0.23, -0.2], [-0.23, 0.2], [0.23, 0.2]].forEach(function (q) { var l = new T.Mesh(unitBox, M.pole); l.scale.set(0.03, 0.42, 0.03); l.position.set(q[0], 0.21, q[1]); g.add(l); });
+      g.add(new T.Mesh(CHAIR_GEO.cloth, CAMP.sling[Math.floor(Math.abs(x * 7 + z * 3)) % 3]), new T.Mesh(CHAIR_GEO.frame, M.pole), new T.Mesh(CHAIR_GEO.wood, CAMP.wood));
+      shades.push([x + 0.06, z - 0.06, 0.5, 0.5, 0]);
       if (free && walk) addSeat(x, z, rot, 0.44); else if (RV) RV.seats.push({ x: x, z: z, rot: rot });
     }
     function table(x, z) {
@@ -1855,6 +2063,12 @@
       ubox(0.5, 0.36, 0.34, CAMP.cooler, x + 0.9, gy + 0.18, z + 0.1);
       var b = new T.Mesh(bulbGeo, CAMP.lamp); b.scale.set(0.09, 0.12, 0.09); add(b, x - 0.3, gy + 0.75, z);
       var fl = new T.Sprite(CAMP.flare); fl.scale.set(1.6, 1.6, 1); add(fl, x - 0.3, gy + 0.78, z);
+      // 버너와 냄비, 접시·컵
+      ubox(0.3, 0.07, 0.24, CAMP.steel, x + 0.32, gy + 0.68, z); var pot = new T.Mesh(new T.CylinderGeometry(0.12, 0.11, 0.13, 18), CAMP.frame); add(pot, x + 0.32, gy + 0.78, z);
+      ubox(0.16, 0.015, 0.02, CAMP.steel, x + 0.5, gy + 0.81, z);
+      [[-0.05, 0.2], [0.05, -0.2]].forEach(function (q) { add(new T.Mesh(new T.CylinderGeometry(0.1, 0.07, 0.018, 18), CAMP.cooler), x + q[0], gy + 0.655, z + q[1]); add(new T.Mesh(new T.CylinderGeometry(0.035, 0.03, 0.09, 12), CAMP.steel), x + q[0] + 0.16, gy + 0.69, z + q[1]); });
+      if (RV && !RV.cook) RV.cook = { x: x + 0.32, z: z };
+      shades.push([x, z, 0.95, 0.7, 0]);
       block(x, z, 0.8);
     }
     // 모닥불 (가운데 길 옆 빈터) + 둘러앉는 의자
@@ -1893,7 +2107,7 @@
       [0.55, 1.05].forEach(function (y) { ubox(alongX ? len : 0.07, 0.09, alongX ? 0.07 : len, CAMP.wood, (e[0] + e[2]) / 2, gy + y, (e[1] + e[3]) / 2); });
       for (var d0 = 0; d0 <= len + 0.01; d0 += len / Math.round(len / 2.4)) ubox(0.14, 1.25, 0.14, CAMP.wood, e[0] + (alongX ? d0 : 0), gy + 0.62, e[1] + (alongX ? 0 : d0));
     });
-    plane(PD.x1 - PD.x0 - 1.5, PD.z1 - PD.z0 - 1.5, CAMP.dirt, (PD.x0 + PD.x1) / 2, gy + 0.013, (PD.z0 + PD.z1) / 2);
+    path(PD.x1 - PD.x0 - 1.5, PD.z1 - PD.z0 - 1.5, (PD.x0 + PD.x1) / 2, gy + 0.016, (PD.z0 + PD.z1) / 2);
     ubox(1.6, 0.5, 0.6, CAMP.wood, PD.x1 - 1.6, gy + 0.3, PD.z0 + 1.2);   // 물통
     if (RV) RV.rects.push(PD);
     campFx.paddock = { cx: (PD.x0 + PD.x1) / 2, cz: (PD.z0 + PD.z1) / 2, rx: (PD.x1 - PD.x0) / 2 - 2.2, rz: (PD.z1 - PD.z0) / 2 - 2.2, gy: gy };
@@ -1922,7 +2136,21 @@
     var hx = -8.5, hz = z1 + 9.5;
     [-1.7, 1.7].forEach(function (o) { [-0.35, 0.35].forEach(function (s) { var lg2 = ubox(0.06, 1.5, 0.06, M.pole, hx + o + s * 0.4, gy + 0.7, hz); lg2.rotation.z = s * 0.9; }); });
     for (var hk = 0; hk < 9; hk++) { var ht = (hk + 0.5) / 9, hs = ubox(0.4, 0.03, 0.85, CAMP.hammock, hx - 1.6 + ht * 3.2, gy + 1.25 - Math.sin(ht * Math.PI) * 0.6, hz); hs.rotation.z = -Math.cos(ht * Math.PI) * 0.55; }
-    block(hx, hz, 1.6); lantern(hx + 2.6, hz + 0.8, 1.8);
+    block(hx, hz, 1.6); lantern(hx + 2.6, hz + 0.8, 1.8); shades.push([hx, hz, 2.0, 0.9, 0], [fxp, fzp, 0.7, 0.7, 0]);
+    var mx0 = -4.4, mz0 = z1 + 6; add(new T.Mesh(rbox(1.7, 0.02, 1.3, 0.01), CAMP.hammock), mx0, gy + 0.025, mz0); ubox(0.42, 0.3, 0.3, CAMP.wood, mx0 - 0.5, gy + 0.17, mz0 + 0.42);   // 돗자리와 소풍 바구니
+    if (RV) { RV.mat = { x: mx0, z: mz0 }; RV.hammock = { x: hx, z: hz }; }
+    groundShade(parent, shades, gy + 0.024);
+    // 풀포기: 길가·텐트 둘레·강둑에 많이, 풀밭에는 드문드문
+    var tf = [], r3 = rnd(431), clear = function (x, z) { return Math.abs(x) > 1.75 && Math.abs(z - (z1 + 15)) > 1.45 && !inRect(PK, x, z, 0.1) && !inRect(PD, x, z, -0.4) && !spots.some(function (p, k) { return Math.hypot(x - p[0], z - p[1]) < (k % 5 === 4 ? 0 : 2.35); }); };
+    function sow(n, f) { for (var k = 0; k < n; k++) { var c = f(); if (clear(c[0], c[1])) tf.push([c[0], c[1], 0.7 + r3() * 0.9]); } }
+    sow(1500, function () { return [(r3() < 0.5 ? -1 : 1) * (1.75 + r3() * r3() * 0.9), z1 + 0.5 + r3() * (campZ1 - z1 - 6)]; });
+    sow(1900, function () { return [(r3() - 0.5) * hw * 1.75, z1 + 15 + (r3() < 0.5 ? -1 : 1) * (1.45 + r3() * r3() * 0.9)]; });
+    sow(1500, function () { return [(r3() - 0.5) * 2 * hw, z1 + 0.2 + r3() * r3() * 1.4]; });
+    spots.forEach(function (p) { sow(60, function () { var a = r3() * 6.28, d = 2.35 + r3() * 0.7; return [p[0] + Math.sin(a) * d, p[1] + Math.cos(a) * d]; }); });
+    sow(3800, function () { return [(r3() - 0.5) * 2 * hw, z1 + r3() * (campZ1 - z1)]; });
+    var tim = new T.InstancedMesh(TUFT_GEO, CAMP.tuft, tf.length), tm = new T.Matrix4(), tq = new T.Quaternion(), tu = new T.Vector3(0, 1, 0);
+    tf.forEach(function (o, k) { tim.setMatrixAt(k, tm.compose(new T.Vector3(o[0], gy, o[1]), tq.setFromAxisAngle(tu, r3() * 6.28), new T.Vector3(o[2], o[2], o[2]))); });
+    tim.frustumCulled = false; parent.add(tim);
   }
   // 말: three.js 예제 webgl_morphtargets_horse의 Horse.glb (모양 변형으로 달리는 동작). 모형은 볼 때 CDN에서 받는다.
   var HORSE = { mesh: null, clip: null, scale: 1, lift: 0, mats: null };
@@ -1989,21 +2217,118 @@
     }
     return false;
   }
-  function spawnCampers(seed, place) {   // 캠핑하는 사람들: 모닥불가에 앉은 사람, 서서 이야기하는 사람, 산을 보는 사람
+  // 캠핑장 사람 자세: 뼈가 향할 방향(사람 기준: x 왼쪽, y 위, z 앞)으로 적는다. 모형마다 뼈 축이 달라도 같은 자세가 나온다.
+  // sp 등, ua·fa 위팔·아래팔(왼쪽 기준, 배열 둘이면 [왼, 오른]), th 허벅지, hip 엉덩이 높이(앉는 자세), foot 발을 뻗는 정도, b 움직임의 다른 쪽 끝, w 박자(초), tap 가끔만
+  var ON_LAP = [[0.12, -0.86, 0.42], [-0.22, -0.3, 0.95]];
+  var CPOSE = {
+    mug: { hip: 0.53, sp: [0, 1, -0.12], ua: [ON_LAP[0], [-0.22, -0.88, 0.4]], fa: [ON_LAP[1], [0.3, 0.45, 0.85]], b: { ua: [ON_LAP[0], [-0.35, -0.55, 0.75]], fa: [ON_LAP[1], [0.45, 0.85, 0.25]] }, w: 9, tap: 1, prop: 'mug' },
+    skewer: { hip: 0.53, sp: [0, 0.95, 0.24], ua: [ON_LAP[0], [-0.12, -0.72, 0.68]], fa: [ON_LAP[1], [0.05, 0.12, 1]], b: { ua: [ON_LAP[0], [-0.16, -0.7, 0.7]], fa: [ON_LAP[1], [0.1, 0.2, 0.97]] }, w: 5, prop: 'skewer' },
+    warm: { hip: 0.53, sp: [0, 0.88, 0.42], ua: [0.12, -0.68, 0.72], fa: [-0.12, 0.12, 1], b: { fa: [-0.26, 0.2, 0.95] }, w: 3.4 },
+    guitar: { hip: 0.53, sp: [0, 0.99, 0.08], ua: [[0.5, -0.72, 0.42], [-0.6, -0.7, 0.3]], fa: [[0.25, 0.55, 0.72], [0.72, -0.12, 0.62]], b: { ua: [[0.5, -0.72, 0.42], [-0.6, -0.7, 0.3]], fa: [[0.25, 0.55, 0.72], [0.62, -0.42, 0.62]] }, w: 0.62, prop: 'guitar' },
+    book: { hip: 0.53, sp: [0, 1, -0.16], ua: [0.12, -0.86, 0.46], fa: [-0.3, 0.42, 0.85], b: { fa: [-0.28, 0.45, 0.85] }, w: 6, look: 'read', prop: 'book' },
+    lounge: { hip: 0.53, sp: [0, 0.94, -0.34], foot: 0.75, ua: [0.22, -0.95, 0.12], fa: [-0.62, 0.02, 0.78], b: { sp: [0, 0.955, -0.3] }, w: 5 },
+    talk: { sp: [0, 1, 0.03], ua: [[0.62, -0.74, -0.24], [-0.2, -0.82, 0.5]], fa: [[-0.72, -0.42, 0.5], [0.05, 0.42, 0.9]], b: { ua: [[0.62, -0.74, -0.24], [-0.35, -0.72, 0.58]], fa: [[-0.72, -0.42, 0.5], [-0.35, 0.62, 0.7]] }, w: 1.9 },
+    listen: { sp: [0, 1, -0.03], ua: [0.14, -0.9, 0.4], fa: [[-0.88, 0.12, 0.42], [0.86, 0.28, 0.5]], b: { sp: [0.03, 1, 0] }, w: 4.5 },
+    camera: { sp: [0, 1, -0.05], ua: [0.38, -0.42, 0.82], fa: [-0.5, 0.72, 0.46], b: { sp: [0.05, 1, -0.02] }, w: 6, prop: 'camera', look: null },
+    fish: { sp: [0, 1, -0.04], ua: [[0.1, -0.78, 0.6], [-0.22, -0.86, 0.45]], fa: [[-0.42, 0.18, 0.9], [0.12, 0.12, 1]], b: { fa: [[-0.42, 0.34, 0.86], [0.12, 0.3, 0.95]] }, w: 5, tap: 1, prop: 'rod' },
+    cook: { sp: [0, 0.98, 0.16], ua: [[0.3, -0.82, 0.45], [-0.24, -0.72, 0.6]], fa: [[-0.2, -0.4, 0.9], [0.1, -0.28, 0.95]], b: { ua: [[0.3, -0.82, 0.45], [-0.3, -0.7, 0.6]], fa: [[-0.2, -0.4, 0.9], [0.3, -0.3, 0.9]] }, w: 1.1, look: 'read', prop: 'ladle' },
+    squat: { hip: 0.34, th: [0.2, 0.3, 0.93], foot: -1, sp: [0, 0.86, 0.5], ua: [[0.2, -0.6, 0.76], [-0.1, -0.5, 0.85]], fa: [[-0.35, -0.35, 0.86], [0.1, 0, 1]], b: { ua: [[0.2, -0.6, 0.76], [-0.1, -0.42, 0.9]], fa: [[-0.35, -0.35, 0.86], [0.1, 0.16, 1]] }, w: 2.6, prop: 'log' },
+    picnic: { hip: 0.13, th: [0.12, 0.3, 0.95], shin: [0.05, -0.36, 0.93], sp: [0, 0.9, -0.42], ua: [0.34, -0.72, -0.6], fa: [0.12, -0.96, -0.22], b: { sp: [0, 0.92, -0.38] }, w: 5 },
+    hammock: { hip: 0.8, th: [0.05, 0.12, 1], shin: [0.02, 0.2, 0.98], sp: [0, 0.42, -0.9], ua: [0.72, 0.42, -0.42], fa: [-0.72, 0.32, -0.45], b: { sp: [0, 0.44, -0.89] }, w: 4.5 }
+  };
+  function campProp(kind) {   // 손에 드는 물건 (앞 +z, 위 +y, 원점 = 쥔 손)
+    var g = new T.Group();
+    function a(geo, mat, x, y, z, rx, ry, rz) { var m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); g.add(m); return m; }
+    if (kind === 'mug') { a(new T.CylinderGeometry(0.042, 0.038, 0.095, 18, 1, true), CAMP.steel, 0, 0.02, 0.04).material = CAMP.canopy; a(new T.CircleGeometry(0.038, 16), CAMP.wood, 0, 0.05, 0.04, -Math.PI / 2); a(new T.TorusGeometry(0.026, 0.006, 6, 12), CAMP.canopy, -0.05, 0.02, 0.04); }
+    else if (kind === 'skewer') { a(new T.CylinderGeometry(0.005, 0.007, 1.1, 6), CAMP.wood, 0, 0.03, 0.52, Math.PI / 2 + 0.05); [0.98, 1.035].forEach(function (z) { a(new T.CylinderGeometry(0.022, 0.022, 0.042, 12), CAMP.cooler, 0, 0.008, z, Math.PI / 2); }); }
+    else if (kind === 'book') { [-1, 1].forEach(function (s) { a(new T.BoxGeometry(0.13, 0.012, 0.19), M.white, 0.13 + s * 0.064, 0.05, 0.04, -0.7, 0, s * 0.16); a(new T.BoxGeometry(0.138, 0.006, 0.2), CAMP.hammock, 0.13 + s * 0.066, 0.042, 0.034, -0.7, 0, s * 0.16); }); }
+    else if (kind === 'camera') { a(rbox(0.14, 0.09, 0.06, 0.015), CAMP.steel, 0.075, 0.03, 0.03); a(new T.CylinderGeometry(0.036, 0.04, 0.09, 18), CAMP.steel, 0.075, 0.03, 0.1, Math.PI / 2); a(new T.CircleGeometry(0.03, 18), M.shopGlass, 0.075, 0.03, 0.146); a(unitBox, CAMP.steel, 0.075, 0.085, 0.03).scale.set(0.05, 0.03, 0.045); }
+    else if (kind === 'rod') {
+      a(new T.CylinderGeometry(0.004, 0.013, 2.9, 7), CAMP.steel, 0, 0.62, 1.22, 1.1); a(new T.CylinderGeometry(0.018, 0.018, 0.3, 10), CAMP.wood, 0, 0.0, -0.02, 1.1); a(new T.CylinderGeometry(0.035, 0.035, 0.03, 14), CAMP.frame, 0, -0.045, 0.1, 0, 0, Math.PI / 2);
+      var lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute([0, 1.28, 2.5, 0, -1.75, 3.5], 3)); g.add(new T.Line(lg, CAMP.rope)); a(new T.SphereGeometry(0.035, 10, 8), CAMP.ember, 0, -1.72, 3.5);
+    }
+    else if (kind === 'ladle') { a(new T.CylinderGeometry(0.008, 0.008, 0.36, 6), CAMP.wood, 0, -0.08, 0.07, -0.45); }
+    else if (kind === 'log') { a(new T.CylinderGeometry(0.035, 0.04, 0.42, 9), CAMP.wood, 0, 0, 0.16, Math.PI / 2 - 0.1); }
+    else if (kind === 'guitar') {   // 몸통 + 목 (왼손 쪽 위로), 원점은 오른손
+      var q = new T.Group(); q.position.set(0.1, -0.03, -0.05); q.rotation.set(-0.12, 0, 0.3); g.add(q);
+      var put = function (geo, mat, x, y, z, rx, ry, rz) { var m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); q.add(m); return m; };
+      put(new T.CylinderGeometry(0.19, 0.19, 0.095, 28), CAMP.wood, -0.05, 0, 0, Math.PI / 2); put(new T.CylinderGeometry(0.145, 0.145, 0.094, 28), CAMP.wood, 0.17, 0, 0, Math.PI / 2);
+      put(new T.CircleGeometry(0.048, 20), CAMP.steel, 0.1, 0, 0.049); put(new T.BoxGeometry(0.5, 0.05, 0.022), CAMP.trim, 0.52, 0, 0.045); put(new T.BoxGeometry(0.14, 0.075, 0.02), CAMP.steel, 0.83, 0, 0.035); put(new T.BoxGeometry(0.03, 0.12, 0.015), CAMP.steel, -0.09, 0, 0.052);
+      [-0.018, -0.006, 0.006, 0.018].forEach(function (y) { put(unitBox, CAMP.frame, 0.33, y, 0.06).scale.set(0.84, 0.0015, 0.0015); });
+    }
+    return g;
+  }
+  var CP_BONES = ['Hips', 'Spine', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'];
+  function campPose(p, name) {   // 자세를 한 번 풀어 두 끝(A·B)의 뼈 회전을 저장한다. 뼈 이름이 다른 모형이면 false
+    var C = CPOSE[name], B = p.model && boneMap(p.model);
+    if (!B || !p.mixer || !CP_BONES.concat('LeftHand', 'RightHand', 'Neck').every(function (k) { return B[k]; })) return false;
+    p.mixer.update(0); p.g.updateMatrixWorld(true);
+    var gq = worldQ(p.g), base = CP_BONES.map(function (k) { return B[k].quaternion.clone(); }), v = new T.Vector3(), g0 = p.g.position.y;
+    function dirOf(a, b) { return worldP(B[b]).sub(worldP(B[a])).normalize(); }
+    function aim(a, b, d) {
+      p.g.updateMatrixWorld(true); var w = v.set(d[0], d[1], d[2]).normalize().applyQuaternion(gq);
+      var q = new T.Quaternion().setFromUnitVectors(dirOf(a, b), w).multiply(worldQ(B[a]));
+      B[a].quaternion.copy(worldQ(B[a].parent).invert().multiply(q));
+    }
+    var toe = B.LeftToeBase && B.RightToeBase, ankle = Math.min(worldP(B.LeftFoot).y, worldP(B.RightFoot).y) - g0;
+    var lt = worldP(B.LeftUpLeg).distanceTo(worldP(B.LeftLeg)), ls = worldP(B.LeftLeg).distanceTo(worldP(B.LeftFoot));
+    function mir(d, sd) { return [d[0] * sd, d[1], d[2]]; }
+    function solve(o) {
+      CP_BONES.forEach(function (k, i) { B[k].quaternion.copy(base[i]); });
+      aim('Spine', 'Neck', o.sp || C.sp);
+      ['Left', 'Right'].forEach(function (s, i) {
+        var sd = i ? -1 : 1, ua = o.ua || C.ua, fa = o.fa || C.fa;
+        aim(s + 'Arm', s + 'ForeArm', ua[0].length ? ua[i] : mir(ua, sd)); aim(s + 'ForeArm', s + 'Hand', fa[0].length ? fa[i] : mir(fa, sd));
+        if (!C.hip) return;
+        var th = C.th || [0.1, 0.02, 1], n = Math.hypot(th[0], th[1], th[2]), sh = C.shin;
+        if (!sh) { var ky = C.hip + th[1] / n * lt, c = Math.min(1, Math.max(0.05, (ky - ankle) / ls)), f = Math.sqrt(1 - c * c); if (C.foot > 0) { c = Math.min(c, 1 - C.foot * 0.35); f = Math.sqrt(1 - c * c); } sh = [0, -c, C.foot < 0 ? -f : f]; }   // 발바닥이 땅에 닿을 만큼만 정강이를 기울인다
+        aim(s + 'UpLeg', s + 'Leg', mir(th, sd)); aim(s + 'Leg', s + 'Foot', mir(sh, sd));
+        if (toe) aim(s + 'Foot', s + 'ToeBase', C.shin ? [0.1 * sd, 0.75, 0.6] : C.foot > 0 ? [0.08 * sd, 0.25, 0.95] : [0.1 * sd, -0.42, 0.9]);
+      });
+      p.g.updateMatrixWorld(true);
+      return CP_BONES.map(function (k) { return B[k].quaternion.clone(); });
+    }
+    var P = p.cpose = { bones: CP_BONES.map(function (k) { return B[k]; }), b: solve(C.b || {}), a: solve({}), w: C.w || 5, tap: C.tap, ph: p.phase || 0 };
+    if (C.hip) { p.g.position.y = C.hip - (worldP(B.Hips).y - g0) + g0; p.g.updateMatrixWorld(true); }
+    if (C.prop) {
+      var pr = campProp(C.prop), h = worldP(B.RightHand), k = worldP(B.RightForeArm).sub(h).multiplyScalar(-0.3);   // 손목보다 조금 앞 = 손바닥
+      pr.position.copy(h.add(k)); pr.quaternion.copy(gq); pr.updateMatrixWorld(true); B.RightHand.attach(pr);
+    }
+    if (C.look !== null) setLook(p, C.look || 'calm');
+    return P;
+  }
+  function applyCampPose(p, now) {   // 매 순간 두 자세 사이를 오간다 (손가락·목은 원래 동작 그대로)
+    var P = p.cpose, t = (now / 1000 + P.ph * 5) / P.w, k = 0.5 - 0.5 * Math.cos(t * Math.PI * 2);
+    if (P.tap) k = Math.min(1, Math.max(0, k * 3.2 - 2.1));
+    for (var i = 0; i < P.bones.length; i++) P.bones[i].quaternion.copy(P.a[i]).slerp(P.b[i], k);
+  }
+  function spawnCampers(seed, place) {   // 캠핑하는 사람들: 모닥불 둘레에 앉아 저마다 쉬고, 요리·낚시·사진·해먹·산책
     if (!RV) return;
-    var r = rnd(seed * 211 + 5), n = 0;
-    function mk() { return makePerson(seed * 223 + 41 + (n++) * 37); }
-    RV.seats.forEach(function (s, i) {   // 의자에 앉은 사람 (관절 모형은 의자 옆에 선다)
-      if (i > 5) return;
-      var p = mk();
-      if (p.mixer) { p.kind = 'staff'; place(p, s.x + Math.sin(s.rot) * 0.7, s.z + Math.cos(s.rot) * 0.7, s.rot); setLook(p, 'calm'); }
-      else { p.kind = 'sit'; place(p, s.x, s.z, s.rot); p.body.position.y = -0.5; p.legL.rotation.x = -1.5; p.legR.rotation.x = -1.5; }
+    var n = 0, f = RV.fire;
+    function mk() {   // 자세를 잡을 수 있는 모형이 나올 때까지 몇 번 고른다
+      for (var i = 0; i < 5; i++) { var p = makePerson(seed * 223 + 41 + (n++) * 37); if (!p.mixer || p.model && findBone(p.model, 'LeftForeArm') && findBone(p.model, 'RightUpLeg')) return p; }
+      return p;
+    }
+    function put(pose, x, z, ry) {
+      var p = mk(); p.kind = 'camp'; place(p, x, z, ry);
+      if (campPose(p, pose)) return p;
+      if (p.legL && CPOSE[pose].hip) { p.kind = 'sit'; p.body.position.y = -0.5; p.legL.rotation.x = p.legR.rotation.x = -1.5; } else p.kind = 'staff';   // 관절 모형
+      return p;
+    }
+    var fire = RV.seats.filter(function (s) { return f && Math.hypot(s.x - f.x, s.z - f.z) < 3; }), rest = RV.seats.filter(function (s) { return fire.indexOf(s) < 0; });
+    fire.forEach(function (s, i) { put(['guitar', 'skewer', 'mug', 'warm'][i % 4], s.x, s.z, s.rot); });
+    rest.slice(0, 4).forEach(function (s, i) { put(['book', 'lounge', 'mug', 'book'][i % 4], s.x, s.z, s.rot); });
+    if (f) put('squat', f.x + 0.95, f.z - 0.75, Math.atan2(-0.95, 0.75));
+    if (RV.mat) put('picnic', RV.mat.x + 0.1, RV.mat.z, 0.5);
+    if (RV.hammock) put('hammock', RV.hammock.x - 0.05, RV.hammock.z, Math.PI / 2);
+    if (RV.cook) put('cook', RV.cook.x + 0.12, RV.cook.z + 0.66, Math.PI);
+    put('fish', -7, RV.z1 + 0.75, Math.PI); put('camera', 3.2, RV.z1 + 23, 0.12);
+    put('talk', -5.5, RV.z1 + 13.6, 0.98); put('listen', -4.4, RV.z1 + 14.3, 0.98 - Math.PI);
+    [[[0.7, 3], [0.6, 14.4], [15, 14.6], [0.7, 15.4], [0.8, 26]], [[-0.7, 26], [-0.8, 15.6], [-17, 15.4], [-0.6, 14.3], [-0.7, 4]]].forEach(function (rt, i) {   // 오솔길을 산책하는 사람
+      var p = mk(); if (!p.mixer) return;
+      p.kind = 'walk'; p.path = rt.map(function (q) { return [q[0], RV.z1 + q[1]]; }); p.pi = 0; p.pd = 1; p.pause = i; p.speed = 0.85 + i * 0.1; p.lookYaw = null;
+      place(p, p.path[0][0], p.path[0][1], 0); p.tx = p.path[1][0]; p.tz = p.path[1][1]; p.pi = 1; setLook(p, 'calm');
     });
-    var f = RV.fire;
-    [[-5.5, 13.5, 0.9], [-4.5, 14.2, -2.2], [4.5, 24, Math.PI], [-12, 5, Math.PI]].forEach(function (q, i) {   // 서 있는 사람: 둘은 마주 보고, 둘은 산·강을 본다
-      var p = mk(); p.kind = i < 2 ? 'chat' : 'staff'; place(p, q[0], RV.z1 + q[1], i === 2 ? 0 : q[2]); if (p.mixer) setLook(p, 'calm');
-    });
-    if (f) { var w0 = mk(); w0.kind = 'staff'; place(w0, f.x - 1.3, f.z + 2.6, Math.atan2(1.3, -2.6)); if (w0.mixer) setLook(w0, 'calm'); }   // 불 쬐며 선 사람
   }
   function updateCamp(dt, now) {   // 모닥불 일렁임 + 강물 흐름
     if (!campFx) return;
@@ -3127,6 +3452,7 @@
       keepShared(c.scene); HUMAN.trooper = c.scene; HUMAN.trooperClip = clip; respawn();
     }, undefined, function (e) { console.warn('3D 서재 스톰트루퍼:', e); });
     cl.load(COLLADA_BASE + 'elf/elf.dae', function (c) {
+      c.scene.traverse(function (o) { (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []).forEach(function (m) { if (m.map) { m.map.encoding = T.sRGBEncoding; m.map.needsUpdate = !!m.map.image; m.needsUpdate = true; } }); });   // 색이 허옇게 뜨지 않게
       keepShared(c.scene); HUMAN.elf = c.scene; makeBunnyHair();
       try { HUMAN.elfRig = rigElf(c.scene); if (HUMAN.elfRig) HUMAN.elfRig.geo.userData.shared = true; }
       catch (e) { console.warn('3D 서재 엘프 뼈대:', e); HUMAN.elfRig = null; }   // 못 심으면 받침대째 피규어로
@@ -3455,7 +3781,39 @@
     var out = clip.clone(); out.tracks.push(new T.VectorKeyframeTrack(hips.name + '.position', times, vals));
     return { clip: out, speed: cnt ? back / cnt / (clip.duration / N) * scale : 0 };
   }
-  function elfWalker(r) {   // 사람 뼈대를 심은 엘프: 다른 손님과 같은 걷기·서 있기 동작
+  // 엘프 옷 색 (원본 스웨터는 흰색): 스웨터·치마·스타킹·부츠. 주름과 짜임은 원본 그림의 밝기를 그대로 쓴다
+  var ELF_WEAR = [[0x9c2f3a, 0x55663a, 0x3f4f38, 0x6b4128], [0x35568c, 0xb08a55, 0x4a3a34, 0x59372a], [0xd09a35, 0x3f6b58, 0x2f463e, 0x6b4128], [0x3f7d62, 0x7a3b45, 0x3d3437, 0x4a3026]];
+  var ELF_UV = [   // 그림에서 옷감이 놓인 자리 (750칸 기준) [조각, x0, y0, x1, y1]
+    [0, 0, 20, 335, 145], [0, 338, 0, 600, 140], [0, 0, 120, 270, 390], [0, 260, 130, 375, 290], [0, 395, 130, 510, 290], [0, 255, 280, 540, 440], [0, 140, 688, 260, 715],
+    [1, 0, 370, 300, 690], [1, 0, 685, 235, 745], [1, 335, 5, 470, 72], [2, 360, 450, 510, 745], [2, 495, 520, 750, 720], [3, 475, 20, 750, 300]];
+  function elfWear(k) {   // 색을 입힌 옷 재질 (벌마다 한 번만)
+    var W = HUMAN.elfWear || (HUMAN.elfWear = []), base = HUMAN.elfRig.mats; k = ((k || 0) % ELF_WEAR.length + ELF_WEAR.length) % ELF_WEAR.length;
+    if (W[k]) return W[k];
+    var body = base[1].clone(); body.userData.keep = true; if (body.specular) { body.specular.setScalar(0.02); body.shininess = 6; } W[k] = base.slice(); W[k][1] = body;
+    var im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = function () {
+      try {
+        var t = canvasTex(im.width, im.height, function (g, w, h) {
+          g.drawImage(im, 0, 0); var D = g.getImageData(0, 0, w, h), p = D.data, done = new Uint8Array(w * h), ref = [225, 140, 85, 95];
+          ELF_UV.forEach(function (b) {
+            var c = ELF_WEAR[k][b[0]], cr = c >> 16, cg = c >> 8 & 255, cb = c & 255, f = w / 750;
+            for (var y = Math.floor(b[2] * f); y < Math.min(h, b[4] * f); y++) for (var x = Math.floor(b[1] * f); x < Math.min(w, b[3] * f); x++) {
+              var q = y * w + x, o = q * 4, R = p[o], G = p[o + 1], B = p[o + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B); if (done[q]) continue;
+              if (b[0] === 0 ? (mx - mn > mx * 0.24) : !(G >= R && G > B * (b[0] === 3 ? 0.95 : 1.06) && mx - mn > 5)) continue;
+              var l = (R * 0.3 + G * 0.59 + B * 0.11) / ref[b[0]]; done[q] = 1;
+              if (b[0] === 0 && x > 34 * f && x < 82 * f && y > 188 * f && y < 362 * f) { p[o] = Math.min(255, 236 * l); p[o + 1] = Math.min(255, 214 * l); p[o + 2] = Math.min(255, 170 * l); continue; }   // 가슴의 매듭무늬는 크림색
+              p[o] = Math.min(255, cr * l); p[o + 1] = Math.min(255, cg * l); p[o + 2] = Math.min(255, cb * l);
+            }
+          });
+          g.putImageData(D, 0, 0);
+        });
+        t.flipY = base[1].map ? base[1].map.flipY : true; t.wrapS = t.wrapT = T.RepeatWrapping; body.map = t; body.needsUpdate = true;
+      } catch (e) { console.warn('3D 서재 엘프 옷:', e); }
+    };
+    im.src = COLLADA_BASE + 'elf/Body_tex_003.jpg';
+    return W[k];
+  }
+  function elfWalker(r, wear) {   // 사람 뼈대를 심은 엘프: 다른 손님과 같은 걷기·서 있기 동작
     if (!HUMAN.elfClips && HUMAN.gltf) {   // Xbot 동작을 엘프 뼈대로 한 번만 옮겨 둔다
       var tmpl = elfModel(HUMAN.elfRig), cl = {};
       ['idle', 'walk'].forEach(function (nm) { if (!HUMAN.clips[nm]) return;
@@ -3465,6 +3823,7 @@
       HUMAN.elfClips = cl;
     }
     var model = elfModel(HUMAN.elfRig); model.scale.setScalar(0.25);
+    model.traverse(function (o) { if (o.isSkinnedMesh) o.material = elfWear(wear); });
     var g = new T.Group(); g.add(model);
     var mixer = new T.AnimationMixer(model), acts = {};
     ['idle', 'walk'].forEach(function (nm) { if (HUMAN.elfClips[nm]) acts[nm] = mixer.clipAction(HUMAN.elfClips[nm]); });
@@ -4106,7 +4465,7 @@
     // (로봇은 손님으로 걷지 않는다 - 책·영상이 들어올 때 배달 로봇으로만: makeStaff/courierRobot)
     var elves = cnt('elf', 1);
     for (i = 0; i < elves; i++) {
-      if (HUMAN.elfRig && HUMAN.gltf) walker(elfWalker(rnd(seed * 163 + 17 + i * 23)), 0.85, i === 0 ? 0 : undefined);
+      if (HUMAN.elfRig && HUMAN.gltf) walker(elfWalker(rnd(seed * 163 + 17 + i * 23), seed + i), 0.85, i === 0 ? 0 : undefined);
       else if (HUMAN.elf) place(elfStatue(), 4 + i * 1.6, L.front - 8.5, -0.3);
     }
     // 안내 데스크 직원
@@ -4174,6 +4533,10 @@
     p.route = route;
   }
   function nextNode(p) {
+    if (p.path) {   // 정해진 산책길을 오간다 (끝에서는 잠깐 쉰다)
+      if (p.pi + p.pd < 0 || p.pi + p.pd >= p.path.length) { p.pd = -p.pd; p.pause = 3 + p.r() * 5; }
+      p.pi += p.pd; p.tx = p.path[p.pi][0]; p.tz = p.path[p.pi][1]; p.lookYaw = null; return;
+    }
     if (!layout) return;
     if (!p.route || !p.route.length) planRoute(p);
     var o = p.route.shift();
@@ -4220,6 +4583,7 @@
     if (p.acts.walk) { p.acts.walk.setEffectiveWeight(p.walkW * (1 - ew)); p.acts.walk.timeScale = p.speed * (p.speedK || 1) / 1.25 * (p.walkRate || 1) * (moving ? Math.max(0.45, p.stride || 1) : 1); }
     if (p.acts.idle) p.acts.idle.setEffectiveWeight((1 - p.walkW) * (1 - ew));
     p.mixer.update(dt);
+    if (p.cpose) applyCampPose(p, now);
     applyLook(p, now);
   }
 
@@ -5788,7 +6152,7 @@
     if (!brunchSpot || !brunchSpot.group || brunchSpot.group !== floorGroup) return;
     var say = narrator && narrator.lastSay || '';
     if (narrator) { if (narrator.g.parent) narrator.g.parent.remove(narrator.g); disposeGroup(narrator.g); narrator = null; }
-    if (HUMAN.elfRig && HUMAN.gltf) narrator = elfWalker(rnd(7171));
+    if (HUMAN.elfRig && HUMAN.gltf) narrator = elfWalker(rnd(7171), 1);
     else if (HUMAN.elf) narrator = elfStatue();
     else narrator = makePerson(7171);   // 엘프를 아직 못 받았으면 잠시 사람 모형으로
     narrator.kind = 'agent'; narrator.walkW = 0; narrator.tag = null;
