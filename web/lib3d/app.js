@@ -35,7 +35,7 @@
   var sun = new T.DirectionalLight(0xfff4e2, 0.85);   // 창으로 들어오는 빛
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.00015;
   sun.shadow.radius = 3;
   scene.add(sun);
   scene.add(sun.target);
@@ -1012,9 +1012,94 @@
       var nx = a.north.dot(b[0]), ny = a.north.dot(b[1]), nl = Math.hypot(nx, ny) || 1; mu.rot.value.set(ny / nl, nx / nl);   // 달의 북쪽 (황도의 북극과 1.5도 차이)
       mu.night.value = Math.max(0, Math.min(1, (4 - a.sunAlt) / 12)); mu.vis.value = grey ? 0.4 : 1; mu.frac.value = a.frac;
       mu.tint.value.setRGB(1, 0.78 + 0.2 * lo, 0.55 + 0.39 * lo);
+      shSky(a);
     }
     SKY.moon.visible = !!(SKY.moon.userData.show && SKY.moon.userData.ok);
     [SKY.sun, SKY.moon].forEach(function (o) { if (o.visible) o.position.copy(o.userData.d).multiplyScalar(SKY_D).add(c); });
+  }
+  // ── 바깥 그림자: 물체를 해(밤에는 밝은 달) 방향으로 땅에 눌러 찍은 그림 두 장 (건물·나무·텐트는 가끔, 사람·차·말은 자주) ──
+  var SH = { op: 0, dir: null, dirty: true, n: 0, hs: 60, hd: 26, dynAt: 0 }, SUN_AT = null;
+  function shTag(from) { for (var i = from; i < parent.children.length; i++) parent.children[i].userData.outside = true; }   // 이때 더한 것들은 바깥 물체
+  function sunAim(a, clear) {   // 창으로 드는 빛도 해 쪽에서: 서가 그림자가 너무 길어지지 않게 높이는 50도 위로만
+    if (!SUN_AT) return;
+    var b = new T.Vector3(SUN_AT.w * 0.22, 34, 11).normalize(), k = clear ? Math.max(0, Math.min(1, a.sunAlt / 8)) : 0;
+    if (k > 0) { var h = Math.max(a.sunAlt, 50) * Math.PI / 180, c = Math.hypot(a.sun.x, a.sun.z) || 1; b.lerp(new T.Vector3(a.sun.x / c * Math.cos(h), Math.sin(h), a.sun.z / c * Math.cos(h)), k).normalize(); }
+    sun.target.position.set(0, 0, SUN_AT.cz); sun.position.copy(b).multiplyScalar(110).add(sun.target.position);
+  }
+  function shSky(a) {   // skyTick이 해·달 자리를 새로 구할 때마다
+    var clear = OUT.weather === 'clear', st = function (x, p, q) { x = Math.max(0, Math.min(1, (x - p) / (q - p))); return x * x * (3 - 2 * x); };
+    sunAim(a, clear);
+    var day = a.sunAlt > 0, d = (day ? a.sun : a.moon).clone(), c = Math.hypot(d.x, d.z) || 1, lo = 9 * Math.PI / 180;
+    SH.op = !clear ? 0 : day ? 0.52 * st(a.sunAlt, 0.5, 9) : a.sunAlt < -6 ? 0.34 * st(a.moonAlt, 4, 16) * st(a.frac, 0.3, 0.8) : 0;
+    if (d.y < Math.sin(lo)) d.set(d.x / c * Math.cos(lo), Math.sin(lo), d.z / c * Math.cos(lo));   // 해가 낮아도 끝없이 길어지지는 않게
+    SH.dir = d; SH.dirty = true;
+  }
+  function shInit() {
+    var rt = function (n) { return new T.WebGLRenderTarget(n, n, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, stencilBuffer: false }); };
+    SH.s = rt(2048); SH.d = rt(1024); SH.cam = new T.Camera(); SH.scene = new T.Scene(); SH.scene.autoUpdate = false;
+    var mk = function (o) { return new T.MeshBasicMaterial(Object.assign({ color: 0xffffff, side: T.DoubleSide, toneMapped: false, fog: false }, o)); };
+    SH.mat = { flat: mk({}), inst: mk({}), skin: mk({ skinning: true }) }; SH.cut = {}; SH.mk = mk;
+    SH.box = new T.Mesh(unitBox, SH.mat.flat); SH.box.layers.set(3);   // 서재 건물
+    SH.skip = [M.pano, M.land, M.skyTop, M.grass, CAMP.water, CAMP.fuji, CAMP.mtRock, CAMP.mast, CAMP.tuft].concat(CAMP.mtTree);
+    var u = SH.u = { S: { value: SH.s.texture }, D: { value: SH.d.texture }, sc: { value: new T.Vector3() }, dc: { value: new T.Vector3() }, op: { value: 0 }, col: { value: new T.Color() },
+      lib: { value: new T.Vector4() }, riv: { value: new T.Vector4() } };
+    SH.mesh = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+      vertexShader: 'varying vec2 w; void main() { vec4 q = modelMatrix * vec4(position, 1.0); w = q.xz; gl_Position = projectionMatrix * viewMatrix * q; }',
+      fragmentShader: 'varying vec2 w; uniform sampler2D S, D; uniform vec3 sc, dc, col; uniform float op; uniform vec4 lib, riv;\n' +
+        'float tap(sampler2D t, vec3 c, float px) { vec2 q = (w - c.xy) / c.z; if (max(abs(q.x), abs(q.y)) > 0.99) return 0.0; q = vec2(q.x, -q.y) * 0.5 + 0.5; float a = 0.0;\n' +
+        '  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += texture2D(t, q + vec2(float(i), float(j)) * px).r; return a / 9.0; }\n' +
+        'void main() {\n  if (abs(w.x) < lib.x && w.y > lib.y && w.y < lib.z) discard;\n' +   // 서재 안
+        '  if (w.y > riv.x && w.y < riv.y && abs(w.x) > 1.65 && abs(abs(w.x) - lib.x - 9.0) > 9.1) discard;\n' +   // 강물 위 (다리 위는 남긴다)
+        '  if (w.y < riv.x && abs(w.x) > lib.x + 18.1) discard;\n' +   // 길 건너 건물 안
+        '  float a = max(tap(S, sc, 0.0006), tap(D, dc, 0.0009)); vec2 e = abs(w - sc.xy) / sc.z; a *= 1.0 - smoothstep(0.8, 0.98, max(e.x, e.y));\n' +
+        '  if (a < 0.01) discard; gl_FragColor = vec4(col, a * op); }' }));
+    SH.mesh.renderOrder = -1; SH.mesh.frustumCulled = false; SH.mesh.visible = false; scene.add(SH.mesh);
+  }
+  function shMat(o) {   // 그림자를 찍을 재질 (없으면 그림자를 만들지 않는 것: 유리·불빛·물·하늘·먼 산)
+    var m = [].concat(o.material)[0]; if (!m || SH.skip.indexOf(m) >= 0 || (m.transparent && !m.alphaTest) || m.isShaderMaterial) return null;
+    if (o.isSkinnedMesh) return SH.mat.skin;
+    if (m.alphaTest && m.map) { var k = m.uuid + (o.isInstancedMesh ? 'i' : ''), c = SH.cut[k] || (SH.cut[k] = SH.mk({ map: m.map, alphaTest: m.alphaTest })); if (c.map !== m.map) { c.map = m.map; c.needsUpdate = true; } return c; }
+    return o.isInstancedMesh ? SH.mat.inst : SH.mat.flat;
+  }
+  function shCollect(roots, layer, hidden) {
+    var out = []; roots.forEach(function (g) { (function go(o) { if (!o.visible || (hidden && hidden.indexOf(o) >= 0)) return; if (o.isMesh) { var m = shMat(o); if (m) { o.layers.enable(layer); out.push([o, m]); } else o.layers.disable(layer); } o.children.forEach(go); })(g); });
+    return out;
+  }
+  function shDraw(rt, list, layer, x, z, half, gy) {   // 세상 좌표 → 해 방향으로 눌러 땅의 (x, z) → 그림 자리
+    var d = SH.dir, kx = d.x / d.y, kz = d.z / d.y, P = SH.cam.projectionMatrix, old = renderer.getRenderTarget(), cc = SH.cc || (SH.cc = new T.Color()), ca = renderer.getClearAlpha();
+    P.set(1 / half, -kx / half, 0, (gy * kx - x) / half, 0, kz / half, -1 / half, (z - gy * kz) / half, 0, -1 / 50, 0, 1 + (gy + 0.09) / 50, 0, 0, 0, 1);
+    SH.cam.projectionMatrixInverse.copy(P).invert(); SH.cam.layers.set(layer);
+    renderer.getClearColor(cc); renderer.setClearColor(0x000000, 0);
+    var was = list.map(function (q) { var m = q[0].material; q[0].material = q[1]; return m; });
+    SH.scene.children = layer === 3 ? [floorGroup, SH.box] : [floorGroup];
+    try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(SH.scene, SH.cam); }
+    finally { list.forEach(function (q, i) { q[0].material = was[i]; }); SH.scene.children = []; renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); }
+  }
+  function shTick(force) {
+    if (!SH.u) shInit();
+    var L = layout, on = SH.op > 0.01 && L && floorGroup; SH.mesh.visible = !!on; if (!on) return;
+    var c = camera.position, gy = -Math.max(0, cur) * 4.5 - 0.05, u = SH.u, ds = 60, now = performance.now();
+    if (force || SH.dirty || SH.group !== floorGroup || Math.max(Math.abs(c.x - u.sc.value.x), Math.abs(c.z - u.sc.value.y)) > 14) {
+      SH.dirty = false; SH.group = floorGroup;
+      var mov = cars.map(function (q) { return q.g; }).concat(campFx ? campFx.horses.map(function (q) { return q.m; }) : [], campFx ? campFx.birds.map(function (q) { return q.m; }) : []);
+      var list = shCollect(floorGroup.children.filter(function (o) { return o.userData.outside; }), 3, mov), H = CEIL + 0.8 - gy;
+      SH.box.scale.set(L.w + 0.5, H, L.front - L.back + 0.5); SH.box.position.set(0, gy + H / 2, (L.front + L.back) / 2); SH.box.updateMatrixWorld(true);
+      floorGroup.updateMatrixWorld();
+      u.sc.value.set(c.x, c.z, SH.hs); shDraw(SH.s, list, 3, c.x, c.z, SH.hs, gy);
+      SH.mesh.scale.set(SH.hs, 1, SH.hs); SH.mesh.position.set(c.x, cur > 0 ? gy + 0.085 : 0.034, c.z);
+      u.lib.value.set(L.w / 2, L.back, L.front, 0); var z0 = L.front + PLAZA_D + RIVER_GAP; u.riv.value.set(z0, z0 + RIVER_W, 0, 0);
+      u.op.value = SH.op; u.col.value.setRGB(0.02, 0.03, OUT.season === 'winter' ? 0.09 : 0.05);
+    }
+    var out = cur === 0 && (Math.abs(c.x) > L.w / 2 || c.z > L.front - 6);   // 사람·차 그림자는 밖에 나갔을 때만 (세 장면에 한 번)
+    if (!out) { if (u.dc.value.z !== 0.001) u.dc.value.set(1e5, 1e5, 0.001); return; }
+    if (!force && SH.n++ % 3) return;
+    if (force || now - SH.dynAt > 2000) {
+      SH.dynAt = now; var near = function (g) { return Math.abs(g.position.x - c.x) < SH.hd + 6 && Math.abs(g.position.z - c.z) < SH.hd + 6; }, inLib = function (g) { return Math.abs(g.position.x) < L.w / 2 && g.position.z < L.front && g.position.z > L.back; };
+      var gs = people.map(function (q) { return q.g; }).concat(Object.keys(remotes).map(function (k) { return remotes[k].g; }), cars.map(function (q) { return q.g; }), campFx ? campFx.horses.map(function (q) { return q.m; }) : []);
+      (SH.dyn || []).forEach(function (q) { q[0].layers.disable(4); });
+      SH.dyn = shCollect(gs.filter(function (g) { return g && near(g) && !inLib(g); }), 4);
+    }
+    u.dc.value.set(c.x, c.z, SH.hd); shDraw(SH.d, SH.dyn, 4, c.x, c.z, SH.hd, gy);
   }
   function skyText() {   // 설정 창에 알려 준다: 지금 해·달이 어디 있는지
     var a = skyAt(skyMs()), at = function (v, alt) { return alt < 0 ? '지평선 아래' : ['남', '남서', '서', '북서', '북', '북동', '동', '남동'][Math.round(Math.atan2(-v.x, v.z) / Math.PI * 4 + 8) % 8] + '쪽 ' + Math.round(alt) + '°'; };
@@ -3115,7 +3200,7 @@
     // 안쪽·바깥 매트
     [front - 1.1, front + 1.1].forEach(function (mz) { var mat = new T.Mesh(new T.PlaneGeometry(3.2, 1.6), new T.MeshStandardMaterial({ color: 0x2b2d30, roughness: 1 })); mat.rotation.x = -Math.PI / 2; add(mat, 0, 0.015, mz); });
     // 앞마당 (보도블록) - 양옆 보도와 이어진다
-    var pw = w + 10, plaza = new T.Mesh(new T.PlaneGeometry(pw, PLAZA_D), M.pave); plaza.rotation.x = -Math.PI / 2; plaza.receiveShadow = true;
+    var pw = w + 10, plaza = new T.Mesh(new T.PlaneGeometry(pw, PLAZA_D), M.pave); plaza.rotation.x = -Math.PI / 2;   // 그림자는 shTick이 그린다
     add(plaza, 0, 0.02, front + PLAZA_D / 2 + 0.1);
     var curb = new T.Mesh(unitBox, M.pole); curb.scale.set(pw, 0.12, 0.25); add(curb, 0, 0.06, front + PLAZA_D + 0.2);
     // 문 옆 화분 + 바깥 벤치 (앉을 수 있음)
@@ -3283,7 +3368,7 @@
       var base = new T.Mesh(new T.BoxGeometry(s[2], 0.12, 0.24), M.black);
       base.rotation.y = s[3]; add(base, s[0], 0.06, s[1]);
     });
-    addOutside(w, back, front, Math.max(0, cur));
+    var o0 = parent.children.length; addOutside(w, back, front, Math.max(0, cur)); shTag(o0);
     // 큰 창 (양옆 벽, 검은 창틀, 거의 투명한 유리 너머로 바깥 경치)
     for (var wz = front - 6; wz > back + 3; wz -= 7) {
       [-1, 1].forEach(function (side) {
@@ -3295,13 +3380,12 @@
       });
     }
     // 창으로 드는 햇빛 방향 + 그림자 범위
-    sun.position.set(w * 0.22, 34, cz + 11);   // 위에서 비스듬히 (서가 그림자가 짧고 자연스럽게)
-    sun.target.position.set(0, 0, cz);
+    SUN_AT = { w: w, cz: cz }; sunAim(null, false);   // 이어서 applyOutside → skyTick이 실제 해 쪽으로 돌린다
     var sc = sun.shadow.camera, ext = Math.max(w, d) / 2 + 4;
-    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
+    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 230; sc.updateProjectionMatrix();
     // 입구 유리문
     autoDoor = null;
-    if (cur === 0) { addDoorAndPlaza(w, back, front); }
+    if (cur === 0) { o0 = parent.children.length; addDoorAndPlaza(w, back, front); shTag(o0); }
     else {
       var door = new T.Mesh(new T.PlaneGeometry(3.6, 2.8), M.sky); door.rotation.y = Math.PI; add(door, 0, 1.4, front - 0.11);
       box(3.7, 0.06, 0.08, M.black, 0, 2.82, front - 0.14); box(0.05, 2.8, 0.08, M.black, 0, 1.4, front - 0.14);
@@ -7535,7 +7619,7 @@
     acc += dt;
     if (acc > 0.3) { acc = 0; loadNear(); where(); sitBtn(); if (now - posSavedAt > 2000) { posSavedAt = now; savePos(); } }
     skyTick();
-    if (!reading) renderer.render(scene, camera);
+    if (!reading) { shTick(); renderer.render(scene, camera); }
     placeBubble();
     requestAnimationFrame(frame);
   }
