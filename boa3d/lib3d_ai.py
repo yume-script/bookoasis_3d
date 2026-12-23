@@ -677,6 +677,7 @@ def city_weather(city=None):
     try:
         g = _geo(city)
         if g:
+            out.update(lat=g["latitude"], lon=g["longitude"])   # 화면이 실시간 해·달 자리를 구하는 데 쓴다
             w = _get_json("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&timezone=auto&current=temperature_2m,weather_code"
                           % (g["latitude"], g["longitude"]), timeout=8)
             c = w.get("current", {})

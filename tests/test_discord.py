@@ -150,6 +150,7 @@ class DiscordTest(unittest.TestCase):
         lib3d_ai._CITY_W.clear()
         w = lib3d_ai.city_weather()
         self.assertEqual((w["city"], w["weather"], w["temp"]), ("부산", "rain", 7.5))
+        self.assertEqual((w["lat"], w["lon"]), (35.1, 129.0))                 # 실시간 해·달 자리
         n = len(asked)
         lib3d_ai.city_weather()
         self.assertEqual(len(asked), n)                                       # 15분 동안은 다시 묻지 않는다
