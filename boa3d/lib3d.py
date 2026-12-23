@@ -57,9 +57,46 @@ def _cover_dir():
     return path
 
 
-def _series(gw, library_id, limit):
+# 새 BookOasis는 오디오북·비디오를 books가 아니라 따로 둔 표(작품 하나 = 폴더 하나)에 담는다
+MEDIA_TABLES = {"audiobook": ("audiobooks", "total_tracks", "author, publisher, description AS summary"),
+                "video": ("videos", "total_episodes", "genres AS genre, description AS summary")}
+_MEDIA_HIT = {}
+
+
+def media_table(db_type):
+    """그 세션의 작품이 담긴 새 표 (표, 개수 칼럼, 소개 칼럼들) 또는 None (books를 쓰는 세션·예전 BookOasis) - 5분 기억"""
+    spec = MEDIA_TABLES.get(db_type)
+    if not spec:
+        return None
+    hit = _MEDIA_HIT.get(db_type)
+    if hit and time.time() - hit[0] < CACHE_SEC:
+        return hit[1]
+    try:
+        found = spec if bookoasis_db.gateway(db_type).fetch_one("SELECT id FROM " + spec[0] + " LIMIT 1") else None
+    except Exception:  # noqa: BLE001 - 표가 없는 예전 BookOasis
+        found = None
+    _MEDIA_HIT[db_type] = (time.time(), found)
+    return found
+
+
+def _media_row(db_type, book_id):
+    """새 표의 작품 하나를 books 행과 같은 이름으로 (file_path = 작품 폴더). 새 표를 쓰지 않으면 None, 없는 작품이면 {}"""
+    spec = media_table(db_type)
+    if not spec:
+        return None
+    return bookoasis_db.gateway(db_type).fetch_one(
+        "SELECT id, library_id, title, title AS series_name, folder_path AS file_path, poster AS cover_image FROM " + spec[0] +
+        " WHERE id = %s", (book_id,)) or {}
+
+
+def _series(gw, library_id, limit, db_type=""):
     """[{"title", "count", "last"}] 최근 추가된 작품부터. series_name이 없는 DB면 폴더로 묶는다."""
     alive = "COALESCE(is_deleted, 0) = 0"
+    spec = media_table(db_type)
+    if spec:
+        return [{"title": r.get("s") or "", "count": int(r.get("n") or 0), "last": int(r["last"])} for r in gw.fetch_all(
+            "SELECT title AS s, " + spec[1] + " AS n, id AS last FROM " + spec[0] + " WHERE library_id = %s AND " + alive +
+            " ORDER BY id DESC LIMIT %s", (library_id, limit))]
     try:
         rows = gw.fetch_all(
             "SELECT series_name AS s, COUNT(*) AS n, MAX(id) AS last FROM books WHERE library_id = %s AND " + alive +
@@ -179,6 +216,18 @@ def save_models(value):
     """3D 모형: basic(코드로 그린 가구·차) | real(모형 파일)"""
     clean = "real" if value == "real" else "basic"
     data_ = dict(load_settings(), models=clean)
+    os.makedirs(config.data_dir(), exist_ok=True)
+    tmp = _settings_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data_, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, _settings_path())
+    return clean
+
+
+def save_layout(value):
+    """서가 배치: library(도서관 서가) | maze(미로 서가)"""
+    clean = "maze" if value == "maze" else "library"
+    data_ = dict(load_settings(), layout=clean)
     os.makedirs(config.data_dir(), exist_ok=True)
     tmp = _settings_path() + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -381,7 +430,7 @@ def data(force=False):
             for lib in gw.fetch_all("SELECT id, name FROM libraries ORDER BY name"):
                 if chosen is not None and "%s:%s" % (db_type, lib["id"]) not in chosen:
                     continue
-                series = _series(gw, int(lib["id"]), limit)
+                series = _series(gw, int(lib["id"]), limit, db_type)
                 if series:
                     libs.append({"key": "%s:%s" % (db_type, lib["id"]), "db_type": db_type, "id": int(lib["id"]),
                                  "name": lib.get("name") or "보관함 %s" % lib["id"], "series": series})
@@ -476,6 +525,15 @@ def bookoasis_covers(gw, row):
     return uniq
 
 
+def _poster_file(path, folder):
+    """작품 폴더 안의 포스터 파일 (폴더 밖이나 그림이 아닌 파일은 읽지 않는다)"""
+    real, base = os.path.realpath(path), os.path.realpath(folder)
+    if not base or not real.startswith(base.rstrip(os.sep) + os.sep) or not real.lower().endswith(_IMG):
+        return b""
+    with open(real, "rb") as f:
+        return f.read()
+
+
 def _folder_image(folder):
     for name in ("cover", "folder", "poster", "Cover", "Folder", "Poster"):
         for ext in _IMG:
@@ -511,7 +569,8 @@ def cover(key):
     if not m or m.group(1) not in config.db_types():
         return None, "잘못된 표지 키"
     db_type, book_id = m.group(1), int(m.group(2))
-    path = os.path.join(_cover_dir(), "%s_%d.jpg" % (db_type, book_id))
+    media = media_table(db_type)   # 새 표의 번호는 books 번호와 겹칠 수 있어 저장 이름을 따로 쓴다
+    path = os.path.join(_cover_dir(), "%s_%s%d.jpg" % (db_type, "m" if media else "", book_id))
     miss = path + ".none"
     if os.path.isfile(path):
         with open(path, "rb") as f:
@@ -519,17 +578,26 @@ def cover(key):
     if os.path.isfile(miss) and time.time() - os.path.getmtime(miss) < 86400:
         return None, "표지 없음"
     gw = bookoasis_db.gateway(db_type)
-    try:
-        row = gw.fetch_one("SELECT id, library_id, series_name, cover_image, file_path FROM books WHERE id = %s", (book_id,))
-    except Exception:  # noqa: BLE001 - 칼럼이 다른 BookOasis 버전
-        row = gw.fetch_one("SELECT id, file_path FROM books WHERE id = %s", (book_id,))
+    if media:
+        row = _media_row(db_type, book_id)
+    else:
+        try:
+            row = gw.fetch_one("SELECT id, library_id, series_name, cover_image, file_path FROM books WHERE id = %s", (book_id,))
+        except Exception:  # noqa: BLE001 - 칼럼이 다른 BookOasis 버전
+            row = gw.fetch_one("SELECT id, file_path FROM books WHERE id = %s", (book_id,))
     if not row:
         return None, "없는 도서"
     file_path = str(row.get("file_path") or "")
     folder = file_path if os.path.isdir(file_path) else os.path.dirname(file_path)
     raw = b""
     tpl = config.env("LIB3D_COVER_URL") or ""
-    tries = [(lambda u=u: _http(u)) for u in bookoasis_covers(gw, row)]   # BookOasis 표지 먼저
+    if media:   # 포스터: 작품 폴더 안의 그림 파일 또는 그림 주소
+        poster = str(row.get("cover_image") or "").strip()
+        tries = [lambda: _poster_file(poster, folder)] if os.path.isabs(poster) else []
+        if poster.startswith(("http://", "https://")):
+            tries.append(lambda: _http(poster))
+    else:
+        tries = [(lambda u=u: _http(u)) for u in bookoasis_covers(gw, row)]   # BookOasis 표지 먼저
     if tpl:
         tries.append(lambda: _http(tpl.replace("{id}", str(book_id)).replace("{db_type}", db_type)
                                    .replace("{bookoasis}", config.settings()["bookoasis_url"])))
@@ -560,8 +628,10 @@ def open_url(key):
         return "", ""
     row = None
     try:
-        row = bookoasis_db.gateway(m.group(1)).fetch_one(
-            "SELECT id, library_id, series_name, file_path FROM books WHERE id = %s", (int(m.group(2)),))
+        row = _media_row(m.group(1), int(m.group(2)))
+        if row is None:
+            row = bookoasis_db.gateway(m.group(1)).fetch_one(
+                "SELECT id, library_id, series_name, file_path FROM books WHERE id = %s", (int(m.group(2)),))
     except Exception:  # noqa: BLE001
         pass
     row = row or {}
@@ -607,6 +677,11 @@ def _book(bkey):
     m = re.match(r"^([A-Za-z0-9_]+):(\d+)$", str(bkey or ""))
     if not m or m.group(1) not in config.db_types():
         raise ValueError("잘못된 도서 키")
+    row = _media_row(m.group(1), int(m.group(2)))
+    if row is not None:
+        if not row:
+            raise ValueError("없는 도서")
+        return m.group(1), row
     gw = bookoasis_db.gateway(m.group(1))
     try:
         row = gw.fetch_one("SELECT id, library_id, series_name, title, file_path, file_format FROM books WHERE id = %s",
@@ -623,7 +698,7 @@ def volumes(bkey):
     db_type, row = _book(bkey)
     gw = bookoasis_db.gateway(db_type)
     rows = []
-    if row.get("series_name") is not None and row.get("library_id") is not None:
+    if row.get("series_name") is not None and row.get("library_id") is not None and not media_table(db_type):   # 새 표는 작품 하나가 한 권
         try:
             rows = gw.fetch_all("SELECT id, title, file_path, file_format FROM books WHERE library_id = %s AND "
                                 "series_name = %s AND COALESCE(is_deleted, 0) = 0", (row["library_id"], row["series_name"]))

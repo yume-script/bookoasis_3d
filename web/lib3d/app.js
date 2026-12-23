@@ -72,7 +72,16 @@
     }
     g.globalAlpha = 1;
   }
-  var oakTex = canvasTex(512, 512, function (g, w, h) { grain(g, w, h, '#c9a27a', '#7a5534', 90, rnd(7)); }, [1, 1]);
+  var oakTex = canvasTex(1024, 1024, function (g, w, h) {   // 참나무 무늬목: 곧고 가는 결 + 짧은 물관
+    var r = rnd(7), i, y;
+    g.fillStyle = '#a98055'; g.fillRect(0, 0, w, h);
+    for (i = 0; i < 60; i++) { y = r() * h; g.fillStyle = r() < 0.5 ? 'rgba(80,48,22,0.07)' : 'rgba(235,200,150,0.08)'; g.fillRect(0, y, w, 8 + r() * 46); }
+    for (i = 0; i < 520; i++) {
+      y = r() * h; g.strokeStyle = 'rgba(74,44,20,' + (0.05 + r() * 0.13) + ')'; g.lineWidth = 0.5 + r() * 1.3;
+      g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + (r() - 0.5) * 9, w * 0.7, y + (r() - 0.5) * 9, w, y); g.stroke();
+    }
+    for (i = 0; i < 3000; i++) { g.fillStyle = 'rgba(52,30,14,' + (0.1 + r() * 0.2) + ')'; g.fillRect(r() * w, r() * h, 6 + r() * 26, 1); }
+  }, [1, 1]);
   var floorTex = canvasTex(1024, 1024, function (g, w, h) {   // 밝은 원목 마루 (판자 이음매가 엇갈림)
     var r = rnd(11), pw = 128;
     for (var col = 0; col < w / pw; col++) {
@@ -99,17 +108,41 @@
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
   });
 
+  var ceilTex = canvasTex(512, 512, function (g, w, h) {   // 흡음 천장판 (한 장 = 1.2m, 0.6m 판 네 장)
+    var r = rnd(19); g.fillStyle = '#ecebe7'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 5200; i++) { g.fillStyle = 'rgba(70,66,60,' + (0.05 + r() * 0.16) + ')'; g.fillRect(r() * w, r() * h, 1 + r() * 1.6, 1 + r() * 1.6); }
+    for (var k = 0; k < 2; k++) {
+      g.fillStyle = '#c9c7c1'; g.fillRect(k * w / 2, 0, 9, h); g.fillRect(0, k * h / 2, w, 9);
+      g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(k * w / 2 + 9, 0, 2, h); g.fillRect(0, k * h / 2 + 9, w, 2);
+    }
+  }, [1, 1]);
+  var carpetTex = canvasTex(512, 512, function (g, w, h) {   // 카펫 타일 (한 장 = 1m, 0.5m 타일 결이 엇갈림)
+    var r = rnd(23), c = w / 2;
+    for (var ty = 0; ty < 2; ty++) for (var tx = 0; tx < 2; tx++) {
+      var turn = (tx + ty) % 2, b = 84 + Math.floor(r() * 7);
+      g.fillStyle = 'rgb(' + (b + 2) + ',' + (b + 1) + ',' + b + ')'; g.fillRect(tx * c, ty * c, c, c);
+      for (var i = 0; i < 9000; i++) {
+        var v = r() < 0.5 ? 0 : 255; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',' + r() * 0.13 + ')';
+        g.fillRect(tx * c + r() * (c - 4), ty * c + r() * (c - 4), turn ? 5 : 1.4, turn ? 1.4 : 5);
+      }
+      g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 1; g.strokeRect(tx * c + 0.5, ty * c + 0.5, c - 1, c - 1);
+    }
+  }, [1, 1]);
   var M = {
     oak: new T.MeshStandardMaterial({ map: oakTex, roughness: 0.62, metalness: 0 }),
     white: new T.MeshStandardMaterial({ color: 0xf7f5f1, roughness: 0.9 }),
-    wall: new T.MeshStandardMaterial({ color: 0xf2efea, roughness: 0.95 }),
+    wall: new T.MeshStandardMaterial({ color: 0xd9d2c6, roughness: 0.95 }),
     black: new T.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.45, metalness: 0.55 }),
     steel: new T.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.35, metalness: 0.85 }),
     floor: new T.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }),
-    ceil: new T.MeshStandardMaterial({ color: 0xfbfaf8, roughness: 1, side: T.DoubleSide }),
-    lamp: new T.MeshBasicMaterial({ color: 0xfffaf0 }),
+    ceil: new T.MeshStandardMaterial({ map: ceilTex, color: 0xffffff, roughness: 1, side: T.DoubleSide, emissive: 0x6d6a64, emissiveIntensity: 0.42 }),
+    carpet: new T.MeshStandardMaterial({ map: carpetTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    bookend: new T.MeshStandardMaterial({ color: 0x2b2622, roughness: 0.8 }),
+    lampGreen: new T.MeshStandardMaterial({ color: 0x02200f, roughness: 0.18, emissive: 0x011a0b, emissiveIntensity: 1, side: T.DoubleSide }),
+    lampBrass: new T.MeshStandardMaterial({ color: 0x6b4412, roughness: 0.3, metalness: 0.9 }),
+    lamp: new T.MeshBasicMaterial({ color: 0xfffaf0, toneMapped: false }),
     sky: new T.MeshBasicMaterial({ map: skyTex }),
-    shelfBack: new T.MeshStandardMaterial({ color: 0xece7df, roughness: 0.9 }),
+    shelfBack: new T.MeshStandardMaterial({ color: 0x6b5138, roughness: 0.9 }),
     green: new T.MeshStandardMaterial({ color: 0x4f7a4a, roughness: 0.8 }),
     pot: new T.MeshStandardMaterial({ color: 0xe9e4dc, roughness: 0.7 })
   };
@@ -166,40 +199,100 @@
   }
 
   // 책 (작품 하나) - 표지 진열(face), 평대(flat), 책등(spine)
-  var faceGeo = new T.BoxGeometry(0.3, 0.42, 0.035);
-  var paperMat = new T.MeshStandardMaterial({ color: 0xf0ebe0, roughness: 0.9 });   // 종이 단면 (모든 책이 같이 씀)
+  // 상자 한 개를 재질 둘(앞면 / 나머지)로만 그린다 (면마다 따로 그리면 책 한 권에 그리기 호출이 6번)
+  function frontBox(w, h, d) {
+    var g = new T.BoxGeometry(w, h, d), ix = Array.prototype.slice.call(g.index.array);
+    g.setIndex(ix.slice(0, 24).concat(ix.slice(30, 36), ix.slice(24, 30)));
+    g.clearGroups(); g.addGroup(0, 30, 0); g.addGroup(30, 6, 1); g.userData.shared = true;
+    return g;
+  }
+  var faceGeo = frontBox(0.3, 0.42, 0.035), spineGeo = frontBox(1, 1, 1);
+  var paperMat = new T.MeshStandardMaterial({ color: 0xcfc4ad, roughness: 0.9 });   // 종이 단면 (모든 책이 같이 씀)
+  paperMat.userData.keep = true;
+  function lin(hex) { return new T.Color(hex).convertSRGBToLinear(); }   // 화면에서 보이는 색(sRGB)을 빛 계산용으로
   function makeBook(kind, s, lib) {
     var base = colorOf(s.title);
-    var side = paperMat;
-    var front = new T.MeshStandardMaterial({ color: base, roughness: 0.6 });
+    var front = new T.MeshStandardMaterial({ color: lin(base), roughness: 0.6 });
     var mesh, b = { key: lib.db_type + ':' + s.last, title: s.title || '(제목 없음)', count: s.count, lib: lib.name,
                     db: lib.db_type, front: front, base: base, state: 0, kind: kind };
     if (kind === 'spine') {
       var th = 0.035 + (hashStr(s.title) % 5) * 0.008, ht = 0.3 + (hashStr(s.title + 'h') % 6) * 0.015;
-      mesh = new T.Mesh(new T.BoxGeometry(th, ht, 0.24), [side, side, side, side, front, side]);   // 앞면(+z) = 책등
+      mesh = new T.Mesh(spineGeo, [paperMat, front]); mesh.scale.set(th, ht, 0.24);   // 앞면(+z) = 책등
       b.th = th; b.ht = ht;
     } else {
-      mesh = new T.Mesh(faceGeo, [side, side, side, side, front, side]);
+      mesh = new T.Mesh(faceGeo, [paperMat, front]);
     }
-    mesh.castShadow = true;
+    mesh.castShadow = kind === 'flat';   // 책장 속 책은 같은 자리의 묶음 책이 그림자를 만든다
     mesh.userData.book = b;
     b.mesh = mesh;
     books.push(b);
     return b;
   }
 
+  var SPINE_WORDS = ['바람의 기록', '겨울 정원', 'THE LONG ROAD', '도시와 기억', '밤의 산책', '물리의 언어', '오래된 편지', 'ATLAS', '섬', '사라진 지도', '빛을 읽다', 'A QUIET SEA', '세계사 산책', '나무의 시간', '숲의 목소리', '별을 세는 법',
+    'ESSAYS', '작은 부엌', '여름의 끝', '기억의 집', '한국 단편선 3', 'NOTES ON LIGHT', '철학 입문', '고양이의 하루', '먼 북소리', '건축의 표정', '파도 이후', '시 전집', 'MODERN HISTORY', '역사의 뒷길', '계절의 식탁', '유리 도시'];
+  // 책등 무늬 한 장 (32가지): R = 밝기(천·종이 결), G = 글자·금박 자리. 묶음 책이 저마다 다른 칸을 골라 쓴다
+  var bookAtlas = canvasTex(2048, 1024, function (g, w, h) {
+    var r = rnd(77), cw = w / 16, ch = h / 2;
+    g.fillStyle = 'rgb(200,0,0)'; g.fillRect(0, 0, w, h);
+    for (var n = 0; n < 26000; n++) { g.fillStyle = 'rgb(' + (180 + Math.floor(r() * 40)) + ',0,0)'; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 5); }
+    function ink(a) { return 'rgba(200,255,0,' + a + ')'; }
+    for (var k = 0; k < 32; k++) {
+      var x = (k % 16) * cw, y = Math.floor(k / 16) * ch, st = k % 8, cx = x + cw / 2;
+      if (st === 0 || st === 3 || st === 6) [0.07, 0.1, 0.86, 0.89].forEach(function (f) { g.fillStyle = ink(0.75); g.fillRect(x + 4, y + ch * f, cw - 8, st === 3 ? 5 : 2); });   // 띠
+      if (st === 1 || st === 5) { g.fillStyle = 'rgb(105,0,0)'; g.fillRect(x, y + ch * 0.12, cw, ch * 0.3); g.fillStyle = ink(0.6); g.fillRect(x + 6, y + ch * 0.12, cw - 12, 2); g.fillRect(x + 6, y + ch * 0.42, cw - 12, 2); }   // 제목 딱지
+      if (st === 4) for (var q = 0; q < 5; q++) { g.fillStyle = 'rgb(140,0,0)'; g.fillRect(x, y + ch * (0.12 + q * 0.18), cw, 7); g.fillStyle = 'rgb(240,0,0)'; g.fillRect(x, y + ch * (0.12 + q * 0.18) - 4, cw, 4); }   // 양장본 돋움띠
+      if (st === 7) { g.fillStyle = ink(0.8); g.fillRect(x, y + ch * 0.72, cw, ch * 0.2); g.fillStyle = 'rgb(200,0,0)'; g.fillRect(x + cw * 0.25, y + ch * 0.78, cw * 0.5, ch * 0.07); }
+      g.save(); g.translate(cx, y + ch * (st === 1 || st === 5 ? 0.27 : 0.42)); g.rotate(Math.PI / 2);   // 글자처럼 보이는 획
+      var sz = 44 + Math.floor(r() * 26), box = st === 1 || st === 5;
+      g.fillStyle = ink(0.95); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = (k % 3 ? '700 ' : '400 ') + (box ? 40 : sz) + 'px ' + FONT;
+      g.fillText(SPINE_WORDS[k], 0, 2, ch * (box ? 0.26 : 0.56));
+      g.restore();
+      g.fillStyle = ink(0.7); if (st % 2) { g.beginPath(); g.arc(cx, y + ch * 0.94, 9, 0, 7); g.fill(); } else g.fillRect(cx - 16, y + ch * 0.93, 32, 8);   // 출판사 표시
+    }
+  });
+  bookAtlas.encoding = T.LinearEncoding; bookAtlas.generateMipmaps = true;
+  // 묶음 책 재질: 책마다 색(instanceColor)·무늬 번호(aIdx). 둥근 책등, 종이 단면, 선반 아래 그늘을 함께 그린다
+  var bookMat = new T.MeshStandardMaterial({ roughness: 0.68 });
+  bookMat.userData.keep = true;
+  bookMat.onBeforeCompile = function (sh) {
+    sh.uniforms.uAtlas = { value: bookAtlas };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aIdx;\nvarying vec3 vBN;\nvarying vec2 vBuv;\nvarying float vIdx;\nvarying vec3 vBR;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBN = normal; vBuv = uv; vIdx = aIdx;\nvBR = normalize((modelViewMatrix * instanceMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uAtlas;\nvarying vec3 vBN;\nvarying vec2 vBuv;\nvarying float vIdx;\nvarying vec3 vBR;')
+      .replace('#include <color_fragment>', [
+        'vec3 cov = vColor;',
+        'bool spine = vBN.z > 0.5 && vIdx < 31.5;',
+        'if (spine) {',
+        '  float ix = floor(vIdx + 0.5);',
+        '  vec4 tx = texture2D(uAtlas, vec2((mod(ix, 16.0) + clamp(vBuv.x, 0.02, 0.98)) / 16.0, 1.0 - (floor(ix / 16.0) + clamp(1.0 - vBuv.y, 0.005, 0.995)) / 2.0));',
+        '  float lum = dot(cov, vec3(0.3, 0.59, 0.11));',
+        '  cov *= tx.r / 0.78;',
+        '  cov = mix(cov, lum > 0.22 ? vec3(0.05, 0.045, 0.04) : vec3(0.62, 0.52, 0.32), tx.g * 0.85);',
+        '  cov *= 0.45 + 0.6 * sin(3.1416 * clamp(vBuv.x, 0.03, 0.97));',
+        '} else if (abs(vBN.y) > 0.5 || vBN.z < -0.5) cov = vec3(0.56, 0.49, 0.37);',
+        'cov *= mix(1.0, 0.5, smoothstep(0.7, 1.0, vBuv.y)) * mix(0.72, 1.0, smoothstep(0.0, 0.08, vBuv.y));',
+        'diffuseColor.rgb *= cov;'].join('\n'))
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (spine) normal = normalize(normal + vBR * (vBuv.x - 0.5) * 1.1);');
+  };
+
   // 장식용 책 (누를 수 없음, 한 구역에 InstancedMesh 하나)
   function fillerBooks(g, items) {
     if (!items.length) return;
-    var im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ roughness: 0.75 }), items.length);
+    var geo = new T.BoxGeometry(1, 1, 1), idx = new Float32Array(items.length);
+    var im = new T.InstancedMesh(geo, bookMat, items.length);
     var m4 = new T.Matrix4(), q = new T.Quaternion(), c = new T.Color();
     items.forEach(function (it, i) {
       q.setFromEuler(new T.Euler(0, it.ry, 0));
       m4.compose(new T.Vector3(it.x, it.y, it.z), q, new T.Vector3(it.w, it.h, it.d));
       im.setMatrixAt(i, m4);
-      im.setColorAt(i, c.setHex(it.c));
+      im.setColorAt(i, c.setHex(it.c).convertSRGBToLinear());
+      idx[i] = it.face ? 32 : (it.c * 7 + i * 13) % 32;
     });
-    im.castShadow = true; im.receiveShadow = true;
+    geo.setAttribute('aIdx', new T.InstancedBufferAttribute(idx, 1));
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;   // (묶음 전체 크기를 모르므로 늘 그린다)
     g.add(im);
   }
 
@@ -211,9 +304,14 @@
     var w = su.width - 0.08, unit = su.unit;
     unit.updateMatrixWorld(true);
     var toGroup = new T.Matrix4().copy(group.matrixWorld).invert().multiply(unit.matrixWorld);
+    function farBook(b, m, w0, h0, d0, face) {   // 멀리서는 묶음 책이 대신하고, 가까이 가면(loadNear) 제목·표지가 있는 책이 나타난다
+      p.copy(b.mesh.position).applyMatrix4(m);
+      filler.push({ x: p.x, y: p.y, z: p.z, w: w0, h: h0, d: d0, ry: unit.rotation.y, c: b.base, face: face });
+      b.far = true; b.mesh.visible = false;
+    }
     var p = new T.Vector3(), r = rnd(hashStr(lib.name) + Math.round(su.width * 100 + unit.position.x * 10 + unit.position.z * 7));
     su.rows.forEach(function (row, ri) {
-      if (ri === 2) {   // 표지 진열
+      if (ri === 2 && !(su.plain && !fill.face.length)) {   // 표지 진열 (도서관 서가에서 내보일 작품이 떨어지면 책등으로 채운다)
         var n = Math.floor(w / 0.38);
         for (var i = 0; i < n; i++) {
           var x = -w / 2 + 0.38 * (i + 0.5);
@@ -221,10 +319,10 @@
           if (s) {
             var b = makeBook('face', s, lib);
             b.mesh.position.set(x, row.y + 0.21, -0.06); b.mesh.rotation.x = -0.1;
-            unit.add(b.mesh);
+            unit.add(b.mesh); farBook(b, toGroup, 0.28, 0.4, 0.03, true);
           } else {
             p.set(x, row.y + 0.2, -0.06).applyMatrix4(toGroup);
-            filler.push({ x: p.x, y: p.y, z: p.z, w: 0.29, h: 0.4, d: 0.03, ry: unit.rotation.y, c: PALETTE[Math.floor(r() * PALETTE.length)] });
+            filler.push({ x: p.x, y: p.y, z: p.z, w: 0.29, h: 0.4, d: 0.03, ry: unit.rotation.y, face: true, c: PALETTE[Math.floor(r() * PALETTE.length)] });
           }
         }
         return;
@@ -237,15 +335,15 @@
           var b2 = makeBook('spine', s2, lib);
           if (cx + b2.th > w / 2) { fill.spine.unshift(s2); books.pop(); break; }
           b2.mesh.position.set(cx + b2.th / 2, row.y + b2.ht / 2, -0.02);
-          unit.add(b2.mesh);
-          cx += b2.th + 0.004;
+          unit.add(b2.mesh); farBook(b2, toGroup, b2.th * 0.94, b2.ht * 0.985, 0.225, false);
+          cx += b2.th + 0.002;
         } else {
           var th = 0.025 + r() * 0.045, ht = 0.26 + r() * 0.11;
           if (cx + th > w / 2) break;
           p.set(cx + th / 2, row.y + ht / 2, -0.02).applyMatrix4(toGroup);
           filler.push({ x: p.x, y: p.y, z: p.z, w: th, h: ht, d: 0.2 + r() * 0.05, ry: unit.rotation.y,
                         c: PALETTE[Math.floor(r() * PALETTE.length)] });
-          cx += th + 0.004;
+          cx += th + 0.002;
         }
         if (r() < 0.04) cx += 0.12;   // 가끔 빈틈
       }
@@ -260,24 +358,28 @@
   function mazeSpines() {   // 양면 책장 벽에 꽂힌 책등 (한 장 = 가로 2.4m)
     if (mazeSpineBase) return mazeSpineBase;
     var r = rnd(4242);
-    mazeSpineBase = canvasTex(512, 512, function (c, w, h) {
-      c.fillStyle = '#e9e2d4'; c.fillRect(0, 0, w, h);
-      var cols = ['#7a2e2e', '#2f4b6e', '#3e6b48', '#c9a227', '#5b3a6e', '#1f1f24', '#b5562a', '#2d6e6a', '#d8d0c0', '#8c6d46', '#a83a52', '#33445c'];
+    mazeSpineBase = canvasTex(1024, 1024, function (c, w, h) {
+      c.fillStyle = '#3a2c20'; c.fillRect(0, 0, w, h);
       var shelfH = h / 5;
       for (var k = 0; k < 5; k++) {
-        var y0 = k * shelfH, x = 4;
-        c.fillStyle = '#c8b291'; c.fillRect(0, y0 + shelfH - 8, w, 8);   // 선반 판
-        while (x < w - 4) {
-          var bw = 6 + Math.floor(r() * 12), bh = shelfH * (0.62 + r() * 0.3);
-          if (r() < 0.05) { x += 8 + r() * 14; continue; }   // 빈틈
-          c.fillStyle = cols[Math.floor(r() * cols.length)];
-          c.fillRect(x, y0 + shelfH - 8 - bh, bw, bh);
-          c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x + 1, y0 + shelfH - 8 - bh + bh * 0.15, bw - 2, 3);   // 띠
-          c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(x + bw - 1, y0 + shelfH - 8 - bh, 1, bh);
+        var y0 = k * shelfH, x = 8, yb = y0 + shelfH - 14;
+        while (x < w - 12) {
+          var bw = 11 + Math.floor(r() * 20), bh = shelfH * (0.62 + r() * 0.22);
+          if (r() < 0.05) { x += 12 + r() * 24; continue; }   // 빈틈
+          var col = new T.Color(PALETTE[Math.floor(r() * PALETTE.length)]);
+          c.fillStyle = '#' + col.getHexString(); c.fillRect(x, yb - bh, bw, bh);
+          c.fillStyle = inkOn(col.getHex()); c.globalAlpha = 0.6; c.fillRect(x + 2, yb - bh * 0.92, bw - 4, 2); c.fillRect(x + 2, yb - bh * 0.1, bw - 4, 2);
+          for (var gy = yb - bh * 0.82; gy < yb - bh * 0.35; gy += 7) if (r() < 0.85) c.fillRect(x + bw * 0.3, gy, bw * 0.4, 4);   // 세로 제목
+          c.globalAlpha = 1;
+          var sg = c.createLinearGradient(x, 0, x + bw, 0); sg.addColorStop(0, 'rgba(0,0,0,0.55)'); sg.addColorStop(0.4, 'rgba(255,255,255,0.1)'); sg.addColorStop(1, 'rgba(0,0,0,0.5)');
+          c.fillStyle = sg; c.fillRect(x, yb - bh, bw, bh);   // 둥근 책등
           x += bw + 1;
         }
+        var top = c.createLinearGradient(0, y0, 0, y0 + shelfH * 0.5); top.addColorStop(0, 'rgba(0,0,0,0.65)'); top.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = top; c.fillRect(0, y0, w, shelfH * 0.5);   // 윗선반 그늘
+        c.fillStyle = '#b08a60'; c.fillRect(0, yb, w, 14); c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, yb + 11, w, 3);   // 선반 판
       }
-      c.strokeStyle = '#8a6a44'; c.lineWidth = 6; c.strokeRect(0, 0, w, h);   // 책장 틀
+      c.strokeStyle = '#a07a52'; c.lineWidth = 12; c.strokeRect(0, 0, w, h);   // 책장 틀
     });
     mazeSpineBase.wrapS = T.RepeatWrapping;
     return mazeSpineBase;
@@ -416,12 +518,147 @@
     var n = k * Z.nx + i; return Z.room[n] >= 0 ? G0.roomNode[Z.room[n]] : n;
   }
   function mazeRoute(x0, z0, x1, z1) {   // 직원이 걷는 길: 거쳐 갈 점 [[x, z], ...] (미로가 없거나 서재 밖이면 null)
-    var L = layout; if (!L || !L.mg) return null;
+    var L = layout; if (!L || !(L.mg || L.lg)) return null;
     var inside = function (x, z) { return x > hall.x0 && x < hall.x1 && z > hall.z0 && z < hall.z1; };
     if (!inside(x0, z0) || !inside(x1, z1)) return null;
+    if (L.lg) {   // 도서관 서가: 통로 격자를 따라 (가까우면 바로)
+      if (Math.hypot(x1 - x0, z1 - z0) < 3) return [];
+      var nearPt = function (x, z) { var m = 0, bd = 1e9; L.lg.pts.forEach(function (q, i) { var e = Math.hypot((q[0] - x) * 0.6, (q[1] - z) * 1.6); if (e < bd) { bd = e; m = i; } }); return m; };
+      return mgPath(L.lg, nearPt(x0, z0), nearPt(x1, z1)).map(function (n) { return L.lg.pts[n].slice(); });
+    }
     var a = mgNode(x0, z0), b = mgNode(x1, z1);
     if (a === b) return [];
     return mgPath(L.mg, a, b).map(function (n) { return L.mg.pts[n].slice(); });
+  }
+
+  // ── 도서관 서가: 양면 서가가 나란히 서고(90cm 칸마다 세로판), 앞에 신간 평대, 로비와 안쪽에 열람 테이블, 안쪽 벽을 따라 벽 서가 ──
+  // 같은 재질의 상자는 한 묶음(InstancedMesh)으로 그린다.
+  var LAYOUT_STYLE = 'library';   // library | maze ([설정 > 3D 모형]에서 고른다)
+  var bay = 0.95, STACK_X = [-3.9, -1.3, 1.3, 3.9], STACK_Z0 = -4, STACK_BAYS = 5;
+  function Batch(g) {
+    var sets = [];
+    this.box = function (mat, w, h, d, x, y, z, ry) {
+      var st = sets.filter(function (q) { return q.mat === mat; })[0]; if (!st) sets.push(st = { mat: mat, m: [] });
+      st.m.push(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(0, ry || 0, 0)), new T.Vector3(w, h, d)));
+    };
+    this.done = function (noCast) {
+      sets.forEach(function (st) {
+        var im = new T.InstancedMesh(unitBox, st.mat, st.m.length); st.m.forEach(function (m, i) { im.setMatrixAt(i, m); });
+        im.castShadow = !noCast; im.receiveShadow = true; im.frustumCulled = false; g.add(im);
+      });
+    };
+  }
+  function solid(x0, x1, z0, z1) { layout.solid.push([x0, x1, z0, z1]); }   // 걸어서 못 지나가는 곳
+  function stackRun(bt, g, x, z0, n, side, units) {   // 한쪽 면 책장 n칸 (z0에서 +z로), side: 앞이 보는 쪽(+1 = +x, -1 = -x)
+    var len = n * bay, zc = z0 + len / 2, fx = x + side * DEPTH / 2;
+    ROW_Y.forEach(function (y, i) { if (i) bt.box(M.oak, DEPTH, 0.024, len, fx, y - 0.012, zc); });
+    bt.box(M.bookend, DEPTH - 0.03, 0.1, len, fx, 0.05, zc);
+    bt.box(M.oak, DEPTH, 0.03, len, fx, ROW_Y[0] - 0.02, zc);
+    for (var k = 0; k < n; k++) {
+      if (k) bt.box(M.oak, DEPTH, SHELF_H - 0.1, 0.022, fx, SHELF_H / 2 + 0.05, z0 + k * bay);
+      if (!units) continue;
+      var u = new T.Group(); u.position.set(fx, 0, z0 + (k + 0.5) * bay); u.rotation.y = side * Math.PI / 2; g.add(u);
+      units.push({ unit: u, width: bay + 0.03, plain: true, rows: ROW_Y.map(function (y) { return { y: y }; }) });
+    }
+  }
+  function addStacks(g, lib, cx, cz, filler, units) {
+    var bt = new Batch(g), len = STACK_BAYS * bay, zc = STACK_Z0 + len / 2;
+    STACK_X.forEach(function (x, i) {
+      bt.box(M.shelfBack, 0.02, SHELF_H, len, x, SHELF_H / 2, zc);
+      stackRun(bt, g, x, STACK_Z0, STACK_BAYS, -1, units); stackRun(bt, g, x, STACK_Z0, STACK_BAYS, 1, units);
+      [STACK_Z0 - 0.02, STACK_Z0 + len + 0.02].forEach(function (z) { bt.box(M.oak, DEPTH * 2 + 0.05, SHELF_H + 0.05, 0.04, x, SHELF_H / 2 + 0.025, z); });   // 마구리판
+      bt.box(M.oak, DEPTH * 2 + 0.07, 0.035, len + 0.1, x, SHELF_H + 0.04, zc);
+      // 마구리 안내판 (복도 쪽)
+      var pl = new T.Mesh(new T.PlaneGeometry(0.5, 0.36), new T.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(320, 230, function (c, w, h) {
+        c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#27475a'; c.fillRect(0, 0, 74, h);
+        c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 62px ' + FONT; c.fillText(String(i + 1), 37, h / 2);
+        c.fillStyle = '#22262a'; c.textAlign = 'left'; c.font = '700 44px ' + FONT; c.fillText(lib.name, 92, h / 2 - 18, w - 106);
+        c.fillStyle = '#6a6f73'; c.font = '400 26px ' + FONT; c.fillText('서가 ' + (i + 1) + ' / ' + STACK_X.length, 92, h / 2 + 36, w - 106);
+      }) }));
+      pl.position.set(x, 1.62, STACK_Z0 + len + 0.046); g.add(pl);
+      solid(cx + x - DEPTH, cx + x + DEPTH, cz + STACK_Z0, cz + STACK_Z0 + len);
+    });
+    bt.done();
+  }
+  function readTable(bt, x, z, len) {   // 긴 열람 테이블 (x 방향), 양쪽에 의자, 가운데 등
+    var W = 1.15, n = Math.floor(len / 0.95);
+    bt.box(M.oak, len, 0.045, W, x, 0.735, z); bt.box(M.oak, len - 0.3, 0.09, 0.03, x, 0.67, z - W / 2 + 0.1); bt.box(M.oak, len - 0.3, 0.09, 0.03, x, 0.67, z + W / 2 - 0.1);
+    [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { bt.box(M.oak, 0.07, 0.72, 0.07, x + a * (len / 2 - 0.12), 0.36, z + b * (W / 2 - 0.1)); }); });
+    for (var k = 0; k < n; k++) [-1, 1].forEach(function (sd) {
+      var px = x + (k - (n - 1) / 2) * 0.95, pz = z + sd * (W / 2 + 0.22), back = sd * 0.2;
+      bt.box(M.oak, 0.44, 0.03, 0.42, px, 0.45, pz);
+      [-0.19, 0.19].forEach(function (o) { bt.box(M.oak, 0.035, 0.44, 0.035, px + o, 0.22, pz - back * 0.9); bt.box(M.oak, 0.035, 0.88, 0.035, px + o, 0.44, pz + back); });
+      bt.box(M.oak, 0.4, 0.09, 0.02, px, 0.82, pz + back); bt.box(M.oak, 0.4, 0.06, 0.02, px, 0.65, pz + back);
+      addSeat(px, pz, sd > 0 ? Math.PI : 0, 0.46, { desk: true });
+    });
+    [-1, 1].forEach(function (a) {   // 초록 갓 책상등
+      var lx = x + a * len * 0.24;
+      bt.box(M.lampBrass, 0.16, 0.02, 0.12, lx, 0.767, z); bt.box(M.lampBrass, 0.016, 0.3, 0.016, lx, 0.91, z);
+      var sh = new T.Mesh(new T.CylinderGeometry(0.075, 0.075, 0.3, 18, 1, true, -Math.PI / 2, Math.PI), M.lampGreen); sh.rotation.z = Math.PI / 2; sh.rotation.order = 'XYZ'; sh.position.set(lx, 1.05, z); parent.add(sh);
+      var tube = new T.Mesh(unitBox, M.lamp); tube.scale.set(0.24, 0.015, 0.03); tube.position.set(lx, 1.065, z); parent.add(tube);
+    });
+    solid(x - len / 2, x + len / 2, z - W / 2 - 0.1, z + W / 2 + 0.1);
+  }
+  function addLibraryRooms(fl) {   // 구역 밖: 열람 테이블, 안쪽 벽 서가, 기둥
+    var L = layout, bt = new Batch(parent), lx = Math.max(L.w / 2 - 6.5, 8), filler = [], r = rnd(cur * 31 + 5), c, k;
+    for (c = 0; c < L.cols; c++) {
+      var x = (c - (L.cols - 1) / 2) * (BOOTH_W + GAP), tx = (x < 0 ? -1 : 1) * Math.min(Math.abs(x), lx - 5.4);
+      readTable(bt, tx, -2.2, 3.8); readTable(bt, tx, -6.6, 3.8);
+      readTable(bt, x, L.back + 3.4, 5.7);
+    }
+    // 안쪽 벽 서가 (창틀에 닿지 않게)
+    var n = Math.floor((L.w - 5) / bay), g = new T.Group(); g.position.set(0, 0, L.back + 0.12); g.rotation.y = -Math.PI / 2; parent.add(g); g.updateMatrixWorld(true);   // 로컬 +x → 방 안쪽(+z)
+    var b2 = new Batch(g), us = [], z0 = -n * bay / 2;
+    b2.box(M.shelfBack, 0.02, SHELF_H, n * bay, 0, SHELF_H / 2, 0); stackRun(b2, g, 0, z0, n, 1, us);
+    [z0, -z0].forEach(function (z) { b2.box(M.oak, DEPTH + 0.04, SHELF_H + 0.05, 0.04, DEPTH / 2, SHELF_H / 2 + 0.025, z); });
+    b2.box(M.oak, DEPTH + 0.06, 0.035, n * bay + 0.1, DEPTH / 2, SHELF_H + 0.04, 0); b2.done();
+    us.forEach(function (u) { stockShelf(u, { face: [], spine: [], left: 1 }, { name: 'wall' + cur }, filler, g); });
+    fillerBooks(g, filler);
+    solid(-n * bay / 2, n * bay / 2, L.back, L.back + 0.12 + DEPTH);
+    // 기둥 (구역 모서리, 통로는 비운다)
+    for (k = 0; k < L.rows; k++) for (c = 0; c <= L.cols; c++) {
+      var px = (c - L.cols / 2) * (BOOTH_W + GAP) + (c === L.cols ? -2.25 : 2.25), pz = -LOBBY - 1.1 - k * (BOOTH_D + GAP);
+      var col = new T.Mesh(new T.CylinderGeometry(0.26, 0.26, CEIL, 28), M.white); col.castShadow = col.receiveShadow = true; add(col, px, CEIL / 2, pz);
+      bt.box(M.black, 0.56, 0.1, 0.56, px, 0.05, pz); solid(px - 0.28, px + 0.28, pz - 0.28, pz + 0.28);
+    }
+    bt.done();
+    // 직원이 다니는 길: 통로 격자
+    var lanes = [], rowsZ = [L.front - 6.5], pts = [], adj = [];
+    for (c = 0; c <= L.cols; c++) lanes.push((c - L.cols / 2) * (BOOTH_W + GAP));
+    for (k = 0; k < L.rows; k++) rowsZ.push(-LOBBY + GAP / 2 - k * (BOOTH_D + GAP));
+    rowsZ.forEach(function (z, zi) { lanes.forEach(function (x0, li) {
+      var id = pts.length; pts.push([x0, z]); adj.push([]);
+      if (li) { adj[id].push(id - 1); adj[id - 1].push(id); } if (zi) { var up = id - lanes.length; adj[id].push(up); adj[up].push(id); }
+    }); });
+    L.lg = { pts: pts, adj: adj };
+  }
+  function solidHit(x, z) {
+    var S = layout && layout.solid; if (!S) return false;
+    for (var k = 0; k < S.length; k++) { var q = S[k]; if (x > q[0] - 0.2 && x < q[1] + 0.2 && z > q[2] - 0.2 && z < q[3] + 0.2) return true; }
+    return false;
+  }
+  // 바닥 그늘: 가구·서가가 바닥에 닿는 곳은 어둡고 등 아래는 밝다 (그림 한 장을 바닥에 겹친다)
+  function floorShade(lamps) {
+    var L = layout, d = L.front - L.back, k = Math.min(20, 1400 / Math.max(L.w, d));
+    var X = function (x) { return (x + L.w / 2) * k; }, Z = function (z) { return (z - L.back) * k; };
+    var tex = canvasTex(Math.round(L.w * k), Math.round(d * k), function (g, w, h) {
+      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = 'destination-out';
+      lamps.forEach(function (p) {
+        var R = 4.2 * k, gr = g.createRadialGradient(X(p[0]), Z(p[1]), 0, X(p[0]), Z(p[1]), R);
+        gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.26)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(X(p[0]) - R, Z(p[1]) - R, R * 2, R * 2);
+      });
+      g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000';
+      [[0.9, 0.42], [0.3, 0.5]].forEach(function (bl) {   // 넓고 옅은 그늘 + 좁고 진한 그늘 (그림자만 화면 밖 상자에서 떨어뜨린다)
+        g.shadowColor = 'rgba(0,0,0,' + bl[1] + ')'; g.shadowBlur = bl[0] * k * 1.6; g.shadowOffsetX = w * 2;
+        L.solid.forEach(function (q) { g.fillRect(X(q[0]) - w * 2, Z(q[2]), (q[1] - q[0]) * k, (q[3] - q[2]) * k); });
+        [[-L.w / 2, L.w / 2, L.back - 1, L.back], [-L.w / 2 - 1, -L.w / 2, L.back, L.front], [L.w / 2, L.w / 2 + 1, L.back, L.front]].forEach(function (q) { g.fillRect(X(q[0]) - w * 2, Z(q[2]), (q[1] - q[0]) * k, (q[3] - q[2]) * k); });
+      });
+    });
+    tex.encoding = T.LinearEncoding;
+    var m = new T.Mesh(holePlane(L.w, d, (L.front + L.back) / 2, STAIR.down, -1), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = -1; add(m, 0, 0.004, (L.front + L.back) / 2);
   }
 
   function addSection(lib, index) {
@@ -433,7 +670,9 @@
     g.updateMatrixWorld(true);
     var queue = lib.series.slice();
     // 평대 (작품 표지를 눕혀서)
-    var tbl = new T.Group(); tbl.position.set(0, 0, 1.6); g.add(tbl);
+    var stacks = !!(layout && layout.solid), tz = stacks ? 2.4 : 1.6;   // 도서관 서가면 평대를 서가 줄 앞으로
+    var tbl = new T.Group(); tbl.position.set(0, 0, tz); g.add(tbl);
+    if (stacks) solid(cx - 1.4, cx + 1.4, cz + tz - 0.65, cz + tz + 0.65);
     var top = new T.Mesh(new T.BoxGeometry(2.8, 0.05, 1.3), M.oak); top.position.y = 0.82; top.castShadow = top.receiveShadow = true; tbl.add(top);
     var body = new T.Mesh(new T.BoxGeometry(2.6, 0.78, 1.1), M.white); body.position.y = 0.4; body.castShadow = body.receiveShadow = true; tbl.add(body);
     for (var t = 0; t < 10 && queue.length; t++) {   // 평대: 들어올 때마다 이 보관함 작품 중 무작위 10개 (책장에서는 뺀다)
@@ -443,8 +682,10 @@
       b.mesh.position.set(-1.12 + (t % 5) * 0.56, 0.86, -0.27 + Math.floor(t / 5) * 0.55);
       tbl.add(b.mesh);
     }
-    // 책장: 뒤 2개, 양옆 1개씩
-    var units = [shelfUnit(g, -BOOTH_W / 4 + 0.05, -BOOTH_D / 2 + 0.3, 0, BOOTH_W / 2 - 0.3),
+    // 책장: 미로면 뒤 2개·양옆 1개씩, 도서관이면 나란히 선 양면 서가
+    var units = [];
+    if (stacks) addStacks(g, lib, cx, cz, filler, units);
+    else units = [shelfUnit(g, -BOOTH_W / 4 + 0.05, -BOOTH_D / 2 + 0.3, 0, BOOTH_W / 2 - 0.3),
                  shelfUnit(g, BOOTH_W / 4 - 0.05, -BOOTH_D / 2 + 0.3, 0, BOOTH_W / 2 - 0.3),
                  shelfUnit(g, -BOOTH_W / 2 + 0.3, -0.3, Math.PI / 2, BOOTH_D - 1.6),
                  shelfUnit(g, BOOTH_W / 2 - 0.3, -0.3, -Math.PI / 2, BOOTH_D - 1.6)];
@@ -456,16 +697,16 @@
     // 천장에 매단 구역 간판 (검정 판, 흰 글씨)
     var sign = new T.Mesh(new T.BoxGeometry(4.2, 0.62, 0.04), [M.black, M.black, M.black, M.black,
       new T.MeshBasicMaterial({ map: textTex([lib.name, lib.series.length + '작품'], 1024, 152, '#1d1e20', '#f5f2ec', 64) }), M.black]);
-    sign.position.set(0, 3.75, -0.6); g.add(sign);
+    sign.position.set(0, 3.75, stacks ? 1.1 : -0.6); g.add(sign);
     [-1.9, 1.9].forEach(function (sx) {
       var cable = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, CEIL - 4.06, 6), M.black);
-      cable.position.set(sx, (CEIL + 4.06) / 2, -0.6); g.add(cable);
+      cable.position.set(sx, (CEIL + 4.06) / 2, sign.position.z); g.add(cable);
     });
     // 평대 위 펜던트 조명
     var shade = new T.Mesh(new T.CylinderGeometry(0.16, 0.34, 0.26, 24, 1, true), M.black);
-    shade.position.set(0, 2.45, 1.6); g.add(shade);
-    var bulb = new T.Mesh(new T.CircleGeometry(0.33, 24), M.lamp); bulb.rotation.x = Math.PI / 2; bulb.position.set(0, 2.33, 1.6); g.add(bulb);
-    var cord = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, CEIL - 2.58, 6), M.black); cord.position.set(0, (CEIL + 2.58) / 2, 1.6); g.add(cord);
+    shade.position.set(0, 2.45, tz); g.add(shade);
+    var bulb = new T.Mesh(new T.CircleGeometry(0.33, 24), M.lamp); bulb.rotation.x = Math.PI / 2; bulb.position.set(0, 2.33, tz); g.add(bulb);
+    var cord = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, CEIL - 2.58, 6), M.black); cord.position.set(0, (CEIL + 2.58) / 2, tz); g.add(cord);
     booths.push({ name: lib.name, x: cx, z: cz, count: lib.series.length });
     if (layout) layout.sections.push({ x: cx, z: cz });
   }
@@ -1866,7 +2107,7 @@
       var y0 = CEIL + 0.03 + (k - 1) * fh;   // 천장과 겹쳐 깜빡이지 않게 살짝 위
       add(new T.Mesh(new T.BoxGeometry(w + 0.4, fh, d + 0.4), EXT.stone), 0, y0 + fh / 2, cz);
       add(new T.Mesh(new T.BoxGeometry(w + 0.46, 2.7, d + 0.46), EXT.glass), 0, y0 + 2.05, cz);
-      frames.push([0, y0 + 0.02, cz, w + 0.6, 0.12, d + 0.6]);   // 층 경계 금속 띠
+      frames.push([0, y0 + 0.09, cz, w + 0.6, 0.12, d + 0.6]);   // 층 경계 금속 띠 (밑면이 천장보다 위에 있어야 실내 천장과 겹치지 않는다)
       for (var fx = -w / 2 + 0.9; fx <= w / 2 - 0.9; fx += 1.8) { fins.push([fx, y0 + 2.05, front + 0.3, 0.07, 2.7, 0.16], [fx, y0 + 2.05, back - 0.3, 0.07, 2.7, 0.16]); }
       for (var fz = back + 0.9; fz <= front - 0.9; fz += 1.8) [-1, 1].forEach(function (sd) { fins.push([sd * (w / 2 + 0.3), y0 + 2.05, fz, 0.16, 2.7, 0.07]); });
     }
@@ -1889,7 +2130,7 @@
     // ── 옥상: 금속 난간, 화단, 옥상 간판 ──
     frames.push([0, top + 0.35, front + 0.25, w + 0.7, 0.7, 0.12], [0, top + 0.35, back - 0.25, w + 0.7, 0.7, 0.12]);
     [-1, 1].forEach(function (sd) { frames.push([sd * (w / 2 + 0.3), top + 0.35, cz, 0.12, 0.7, d + 0.6]); });
-    add(new T.Mesh(new T.BoxGeometry(w + 0.4, 0.1, d + 0.4), M.parapet), 0, top + 0.05, cz);
+    add(new T.Mesh(new T.BoxGeometry(w + 0.4, 0.1, d + 0.4), M.parapet), 0, top + 0.1, cz);   // 밑면이 천장과 겹치지 않게 살짝 위
     for (var pi = 0; pi < 4; pi++) {
       var px = (pi - 1.5) * Math.min(8, w / 5), pz = front - 4;
       add(new T.Mesh(new T.BoxGeometry(3, 0.6, 1.2), EXT.metal), px, top + 0.4, pz);
@@ -2528,8 +2769,9 @@
     autoDoor.leaves.forEach(function (l) { l.g.position.x = l.sd * (DOOR_W / 4 + (DOOR_W / 2 - 0.1) * autoDoor.open); });
   }
   function isOutside(x, z) { return cur === 0 && layout && (z > layout.front + 0.2 || Math.abs(x) > layout.w / 2 + 0.2); }
+  // (가구 안에 서 있게 됐으면 - 일어나기·저장된 자리 - 빠져나올 수 있게 solid는 밖에서 들어갈 때만 막는다)
   function walkable(x, z) {   // 걸어 다닐 수 있는 곳: 서재 안 + (1층이면) 문 + 앞마당 + 양옆 보도
-    if (x >= hall.x0 && x <= hall.x1 && z >= hall.z0 && z <= hall.z1) return !mazeBlocked(x, z) && !stairBlocked(x, z) && !(CINE_WALL != null && Math.abs(z - CINE_WALL) < 0.4 && Math.abs(x) > 2.6);   // 영화관 칸막이
+    if (x >= hall.x0 && x <= hall.x1 && z >= hall.z0 && z <= hall.z1) return !mazeBlocked(x, z) && !(solidHit(x, z) && !solidHit(camera.position.x, camera.position.z)) && !stairBlocked(x, z) && !(CINE_WALL != null && Math.abs(z - CINE_WALL) < 0.4 && Math.abs(x) > 2.6);   // 영화관 칸막이
     if (cur !== 0 || !layout) return false;
     var L = layout, ax = Math.abs(x), outer = L.w / 2 + 4.6;
     if (ax < DOOR_W / 2 - 0.35 && z > hall.z1 - 0.1 && z < L.front + 1.0) return autoDoor ? autoDoor.open > 0.55 : true;   // 문이 열려야 지나간다
@@ -2639,17 +2881,26 @@
     var d = front - back, cz = (front + back) / 2;
     hall = { x0: -w / 2 + 0.6, x1: w / 2 - 0.6, z0: back + 0.6, z1: front - 0.6 };
     layout = { w: w, front: front, back: back, cols: cols, rows: rows, sections: [] };
+    if (!fl.cinema && LAYOUT_STYLE !== 'maze') layout.solid = [];   // 도서관 서가
     FLOOR_SIZE = [w, d]; floorTex.repeat.set(w / FLOOR_TILE, d / FLOOR_TILE);
     STAIR = stairPlan(w);   // 위·아래층 계단 자리 (바닥·천장에 계단 구멍)
     var fl0 = new T.Mesh(holePlane(w, d, cz, STAIR.down, -1), M.floor);
     fl0.rotation.x = -Math.PI / 2; fl0.receiveShadow = true; add(fl0, 0, 0, cz);
     var ceil = new T.Mesh(holePlane(w, d, cz, STAIR.up, 1), M.ceil);
-    ceil.rotation.x = Math.PI / 2; add(ceil, 0, CEIL, cz);
-    // 매입 조명 (천장의 밝은 사각)
+    ceil.rotation.x = Math.PI / 2; add(ceil, 0, CEIL, cz); ceilTex.repeat.set(w / 1.2, d / 1.2);
+    // 줄 조명 (천장판에 맞춘 긴 등, 금속 테)
+    var lampBt = new Batch(parent); layout.lamps = [];
     for (var lz = front - 3; lz > back + 2; lz -= 4.5) {
       for (var lx = -w / 2 + 4; lx < w / 2 - 2; lx += 6) {
-        var l = new T.Mesh(new T.PlaneGeometry(0.6, 0.6), M.lamp); l.rotation.x = Math.PI / 2; add(l, lx, CEIL - 0.01, lz);
+        if (STAIR.up && lx > STAIR.up.x0 - 1 && lx < STAIR.up.x1 + 1 && lz > STAIR.up.z0 - 1 && lz < STAIR.up.z1 + 1) continue;   // 계단 구멍
+        lampBt.box(M.steel, 1.56, 0.05, 0.26, lx, CEIL - 0.02, lz); lampBt.box(M.lamp, 1.5, 0.05, 0.2, lx, CEIL - 0.026, lz); layout.lamps.push([lx, lz]);
       }
+    }
+    lampBt.done(true);
+    if (layout.solid) {   // 서가 구역 카펫
+      var cd0 = -LOBBY + 3.6 - back, cp = new T.Mesh(new T.PlaneGeometry(w, cd0), M.carpet); carpetTex.repeat.set(w, cd0);
+      cp.rotation.x = -Math.PI / 2; cp.receiveShadow = true; add(cp, 0, 0.002, back + cd0 / 2);
+      box(w, 0.012, 0.05, M.lampBrass, 0, 0.006, back + cd0);   // 마루와 카펫 사이 쇠 띠
     }
     // 벽 + 걸레받이 (앞뒤 벽은 통으로, 옆벽은 창 구멍을 내서)
     var wins = [];
@@ -2678,7 +2929,7 @@
       });
     }
     // 창으로 드는 햇빛 방향 + 그림자 범위
-    sun.position.set(w / 2 + 10, 14, cz + 6);
+    sun.position.set(w * 0.22, 34, cz + 11);   // 위에서 비스듬히 (서가 그림자가 짧고 자연스럽게)
     sun.target.position.set(0, 0, cz);
     var sc = sun.shadow.camera, ext = Math.max(w, d) / 2 + 4;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 80; sc.updateProjectionMatrix();
@@ -2691,10 +2942,10 @@
     }
     // 간판 (흰 판, 검은 글씨) - 들어오면 정면 위
     var title = textTex(fl.cinema ? ['BookOasis 영화관', fl.label + '  ·  YMPlayer  ·  안쪽 상영관'] : ['BookOasis', fl.label + '  ·  보관함 ' + fl.libs.length + '  ·  작품 ' + fl.total.toLocaleString()],
-      1600, 300, '#f7f5f1', '#1d1e20', 118);
-    var signBoard = new T.Mesh(new T.BoxGeometry(8.4, 1.58, 0.06), [M.black, M.black, M.black, M.black, new T.MeshBasicMaterial({ map: title }), M.black]);
-    add(signBoard, 0, 3.55, front - 7.5);
-    [-3.8, 3.8].forEach(function (sx) { add(new T.Mesh(new T.CylinderGeometry(0.006, 0.006, CEIL - 4.34, 6), M.black), sx, (CEIL + 4.34) / 2, front - 7.5); });
+      1600, 300, '#24211d', '#f3ead9', 118);
+    var signBoard = new T.Mesh(new T.BoxGeometry(5.6, 1.05, 0.06), [M.black, M.black, M.black, M.black, new T.MeshBasicMaterial({ map: title }), M.black]);
+    add(signBoard, 0, 4.2, front - 7.5);
+    [-2.5, 2.5].forEach(function (sx) { add(new T.Mesh(new T.CylinderGeometry(0.006, 0.006, CEIL - 4.72, 6), M.black), sx, (CEIL + 4.72) / 2, front - 7.5); });
     // 계산대 (흰 몸통, 원목 상판) + 벤치 + 화분
     box(4.6, 1.0, 0.9, M.white, w / 2 - 5.5, 0.5, front - 5.5, true);
     box(4.8, 0.05, 1.05, M.oak, w / 2 - 5.5, 1.02, front - 5.5, true);
@@ -2807,11 +3058,23 @@
   function follow(base, t) {   // 그린 질감과 같은 반복·이동 (같은 Vector2를 같이 써서 나중에 바뀌어도 따라간다)
     t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat = base.repeat; t.offset = base.offset; return t;
   }
+  function calmWood(img) {   // 사진 마루의 주황기와 옹이 대비를 눌러 차분한 참나무 색으로 (못 바꾸면 사진 그대로)
+    try {
+      var c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      var g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      var im = g.getImageData(0, 0, c.width, c.height), a = im.data;
+      for (var i = 0; i < a.length; i += 4) {
+        var y = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11, v = 150 + (y - 150) * 0.55;
+        a[i] = v * 1.13 + (a[i] - y) * 0.16; a[i + 1] = v * 0.97 + (a[i + 1] - y) * 0.16; a[i + 2] = v * 0.76 + (a[i + 2] - y) * 0.16;
+      }
+      g.putImageData(im, 0, 0); return c;
+    } catch (e) { return img; }
+  }
   function photoTextures() {
     photo('hardwood2_diffuse.jpg', true, function (t) {   // 원목 마루 사진 (판자 2.4m 정도)
-      floorTex.image = t.image; floorTex.needsUpdate = true;
+      floorTex.image = calmWood(t.image); floorTex.needsUpdate = true;
       FLOOR_TILE = 2.4; floorTex.repeat.set(FLOOR_SIZE[0] / FLOOR_TILE, FLOOR_SIZE[1] / FLOOR_TILE);
-      M.floor.color.set(0xf2e2cc);   // 밝은 서재 마루 느낌은 남기게 살짝만 밝게
+      M.floor.color.set(0xffffff);
       M.floor.needsUpdate = true;
     });
     photo('hardwood2_bump.jpg', false, function (t) { M.floor.bumpMap = follow(floorTex, t); M.floor.bumpScale = 0.015; M.floor.needsUpdate = true; });
@@ -3122,7 +3385,14 @@
     geo.setAttribute('skinWeight', new T.Float32BufferAttribute(sW, 4));
     geo.computeBoundingSphere();
     var mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(function (mt) { var c2 = mt.clone(); c2.skinning = true; c2.userData.keep = true; return c2; });
-    return { geo: geo, mats: mats, J: J, tree: TREE, h: h };
+    // 피규어가 몸을 튼 정도 (위에서 본 각도): 골반 단면의 긴 방향, 얼굴이 머리 중심에서 치우친 방향
+    var mx = 0, mz = 0, c0 = 0, xx = 0, zz = 0, xz = 0;
+    function hipBand(q) { return grp[q] === 1 && part[q] < 0 && Y(q) > crotch + h * 0.03 && Y(q) < crotch + h * 0.1; }
+    for (i = 0; i < n; i++) if (hipBand(i)) { mx += P.getX(i); mz += P.getZ(i); c0++; }
+    mx /= c0 || 1; mz /= c0 || 1;
+    for (i = 0; i < n; i++) if (hipBand(i)) { var ex = P.getX(i) - mx, ez = P.getZ(i) - mz; xx += ex * ex; zz += ez * ez; xz += ex * ez; }
+    var hipYaw = 0.5 * Math.atan2(2 * xz, xx - zz), faceYaw = Math.atan2(face.x - headC.x, face.z - headC.z);
+    return { geo: geo, mats: mats, J: J, tree: TREE, h: h, hipYaw: Math.max(-0.6, Math.min(0.6, hipYaw)), faceYaw: Math.max(-0.6, Math.min(0.6, faceYaw)) };
   }
   // 묶어 둔 엘프 하나 (뼈대는 사람마다 따로). 반환하는 root는 동작을 붙일 모형 뿌리
   function elfModel(rig) {
@@ -3139,10 +3409,59 @@
     var root = new T.Group(); root.add(sk);
     return root;
   }
+  var Y_AXIS = new T.Vector3(0, 1, 0);
+  function yawBone(b, a) { b.quaternion.copy(worldQ(b.parent).invert().multiply(new T.Quaternion().setFromAxisAngle(Y_AXIS, a)).multiply(worldQ(b))); b.updateMatrixWorld(true); }
+  function elfUntwist(S, root) {   // 몸을 튼 포즈를 정면으로 푼다: 골반 → 어깨 → 얼굴 (돌릴 때마다 팔다리 방향은 다시 맞춘다)
+    var rig = HUMAN.elfRig, D = boneMap(root);
+    yawBone(D.Hips, rig.hipYaw); alignRest(S, root);
+    var arms = worldP(D.LeftArm).sub(worldP(D.RightArm)); yawBone(D.Spine2, Math.atan2(arms.z, arms.x)); alignRest(S, root);
+    D.Head.quaternion.copy(worldQ(D.Head.parent).invert().multiply(new T.Quaternion().setFromAxisAngle(Y_AXIS, -rig.faceYaw)));
+    root.updateMatrixWorld(true);
+  }
+  // 회전만 옮긴 동작에 골반 움직임을 더한다: 디딘 발바닥이 늘 바닥에 닿게 높이를, 디딘 발 쪽으로 살짝 체중을 싣게 좌우를.
+  // 디딘 발이 뒤로 밀려나는 빠르기도 재서(m/s) 걷는 속도와 맞춘다 → 발이 미끄러지지 않는다
+  function elfGround(clip, scale) {
+    var rig = HUMAN.elfRig, root = elfModel(rig), sk = root.children[0], pos = rig.geo.attributes.position, si = rig.geo.attributes.skinIndex, sw = rig.geo.attributes.skinWeight;
+    var bi = {}, i, f, soles = [[], []], seen = {}, hips = findBone(root, 'Hips'), base = rig.J.Hips;
+    rig.tree.forEach(function (b, j) { bi[b[0]] = j; });
+    for (i = 0; i < pos.count; i++) {   // 발바닥 꼭짓점 (자리마다 하나씩)
+      var side = si.getX(i) === bi.LeftFoot ? 0 : si.getX(i) === bi.RightFoot ? 1 : -1;
+      if (side < 0 || sw.getX(i) < 0.6 || pos.getY(i) > rig.h * 0.045) continue;
+      var k = side + ':' + Math.round(pos.getX(i) / rig.h * 90) + ',' + Math.round(pos.getZ(i) / rig.h * 90);
+      if (seen[k] === undefined) { seen[k] = soles[side].length; soles[side].push(i); } else if (pos.getY(i) < pos.getY(soles[side][seen[k]])) soles[side][seen[k]] = i;
+    }
+    if (!soles[0].length || !soles[1].length) return { clip: clip, speed: 0 };
+    var mixer = new T.AnimationMixer(root), N = Math.max(12, Math.round(clip.duration * 30)), v = new T.Vector3(), rows = [];
+    mixer.clipAction(clip).play();
+    for (f = 0; f < N; f++) {
+      mixer.setTime(clip.duration * f / N); root.updateMatrixWorld(true); sk.skeleton.update();
+      rows.push(soles.map(function (list) {
+        var o = { y: 1e9, x: 0, z: 0 };
+        list.forEach(function (q) { sk.boneTransform(q, v); o.y = Math.min(o.y, v.y); o.x += v.x / list.length; o.z += v.z / list.length; });
+        return o;
+      }));
+    }
+    var low = rows.map(function (q) { return Math.min(q[0].y, q[1].y); }), back = 0, cnt = 0;
+    var mid = rows.reduce(function (a, q) { return a + (q[0].x + q[1].x) / 2; }, 0) / N;
+    var sway = rows.map(function (q) { var d = (q[1].y - q[0].y) / (rig.h * 0.03), w = 1 / (1 + Math.exp(-d * 2)); return (q[0].x * w + q[1].x * (1 - w) - mid) * 0.45; });
+    for (f = 0; f < N; f++) {
+      var nx = rows[(f + 1) % N], st = rows[f][0].y < rows[f][1].y ? 0 : 1;
+      if ((nx[0].y < nx[1].y ? 0 : 1) === st) { back += rows[f][st].z - nx[st].z; cnt++; }
+    }
+    function soft(a, w) { return a.map(function (q, j) { var t0 = 0, c = 0; for (var e = -w; e <= w; e++) { t0 += a[(j + e + N * 4) % N]; c++; } return t0 / c; }); }
+    sway = soft(sway, Math.max(1, Math.round(N / 10)));
+    var times = [], vals = [];
+    for (f = 0; f <= N; f++) { times.push(clip.duration * f / N); vals.push(base.x + sway[f % N], base.y - low[f % N], base.z); }
+    var out = clip.clone(); out.tracks.push(new T.VectorKeyframeTrack(hips.name + '.position', times, vals));
+    return { clip: out, speed: cnt ? back / cnt / (clip.duration / N) * scale : 0 };
+  }
   function elfWalker(r) {   // 사람 뼈대를 심은 엘프: 다른 손님과 같은 걷기·서 있기 동작
     if (!HUMAN.elfClips && HUMAN.gltf) {   // Xbot 동작을 엘프 뼈대로 한 번만 옮겨 둔다
       var tmpl = elfModel(HUMAN.elfRig), cl = {};
-      ['idle', 'walk'].forEach(function (nm) { if (HUMAN.clips[nm]) cl[nm] = retargetClip(HUMAN.gltf.scene, tmpl, HUMAN.clips[nm]); });
+      ['idle', 'walk'].forEach(function (nm) { if (!HUMAN.clips[nm]) return;
+        var gr = elfGround(retargetClip(HUMAN.gltf.scene, tmpl, HUMAN.clips[nm], elfUntwist), 0.25);
+        cl[nm] = gr.clip; if (nm === 'walk') HUMAN.elfPace = gr.speed;
+      });
       HUMAN.elfClips = cl;
     }
     var model = elfModel(HUMAN.elfRig); model.scale.setScalar(0.25);
@@ -3152,7 +3471,7 @@
     if (acts.idle) acts.idle.play();
     if (acts.walk) { acts.walk.play(); acts.walk.setEffectiveWeight(0); }
     mixer.update(r() * 3);
-    return { g: g, mixer: mixer, acts: acts, clips: HUMAN.elfClips, model: model, handL: findBone(model, 'LeftHand'), r: r, phase: r() * 6, sc: 1, walkW: 0, isElf: true };
+    return { g: g, mixer: mixer, acts: acts, clips: HUMAN.elfClips, model: model, handL: findBone(model, 'LeftHand'), r: r, phase: r() * 6, sc: 1, walkW: 0, isElf: true, walkRate: HUMAN.elfPace > 0.3 ? 1.25 / HUMAN.elfPace : 1 };
   }
   function elfStatue() {   // 받침대가 붙은 실물 크기 피규어 (뼈대를 못 심었을 때)
     var e = HUMAN.elf.clone();
@@ -3257,10 +3576,10 @@
     root.updateMatrixWorld(true);
   }
   // 두 모형의 기본 자세 차이를 뼈마다 앞뒤로 보정해 회전 동작만 옮긴다 (위치 이동 트랙은 버림: 제자리 걷기)
-  function retargetClip(srcRoot, dstRoot0, clip) {
+  function retargetClip(srcRoot, dstRoot0, clip, fix) {   // fix(S, dstRoot): 기본 자세를 맞춘 뒤 더 고칠 것
     var dstRoot = T.SkeletonUtils.clone(dstRoot0);
     var S = boneMap(srcRoot), D = boneMap(dstRoot), tracks = [];
-    alignRest(S, dstRoot);
+    alignRest(S, dstRoot); if (fix) fix(S, dstRoot);
     clip.tracks.forEach(function (tr) {
       var mm = /^(.*)\.quaternion$/.exec(tr.name); if (!mm) return;
       var key = boneKey(mm[1]), sb = S[key], db = D[key]; if (!sb || !db) return;
@@ -3745,7 +4064,8 @@
       var s = sj[0], p2 = makePerson(seed * 53 + sj[1] + 400 + q * 7);
       p2.kind = 'browse'; p2.t = r() * 4;
       if (p2.mixer) { setLook(p2, 'browse'); if (r() < 0.4) carryBook(p2); }
-      if (r() < 0.5) place(p2, s.x + (r() - 0.5) * 2.4, s.z + 3.15, Math.PI);
+      if (r() < 0.5) place(p2, s.x + (r() - 0.5) * 2.4, s.z + (L.solid ? 3.5 : 3.15), Math.PI);
+      else if (L.solid) place(p2, s.x + (r() < 0.5 ? -2.6 : 2.6), s.z - 0.6 + (r() - 0.5) * 3, r() < 0.5 ? Math.PI / 2 : -Math.PI / 2);   // 서가 사이
       else place(p2, s.x - BOOTH_W / 2 + 1.05, s.z - 0.2 + (r() - 0.5) * 3, Math.PI / 2);
     });
     // 서서 읽는 손님
@@ -3786,7 +4106,7 @@
     // (로봇은 손님으로 걷지 않는다 - 책·영상이 들어올 때 배달 로봇으로만: makeStaff/courierRobot)
     var elves = cnt('elf', 1);
     for (i = 0; i < elves; i++) {
-      if (HUMAN.elfRig && HUMAN.gltf) walker(elfWalker(rnd(seed * 163 + 17 + i * 23)), 1.0, i === 0 ? 0 : undefined);
+      if (HUMAN.elfRig && HUMAN.gltf) walker(elfWalker(rnd(seed * 163 + 17 + i * 23)), 0.85, i === 0 ? 0 : undefined);
       else if (HUMAN.elf) place(elfStatue(), 4 + i * 1.6, L.front - 8.5, -0.3);
     }
     // 안내 데스크 직원
@@ -3846,7 +4166,7 @@
       });
       if (near.length) {
         var sc = near[Math.floor(p.r() * near.length)], bx = sc.x + (p.r() - 0.5) * 2.6;
-        route.push({ node: [gl, gz], x: bx, z: sc.z + 3.15, lookYaw: Math.PI, stop: 3 + p.r() * 6 });
+        route.push({ node: [gl, gz], x: bx, z: sc.z + (L.solid ? 3.5 : 3.15), lookYaw: Math.PI, stop: 3 + p.r() * 6 });
         route.push({ node: [gl, gz], x: bx + (p.r() - 0.5) * 1.2, z: rows[gz] + (p.r() - 0.5) * 1.6 });   // 서가 앞 통로로 한 걸음 나와서
         route.push(pt(gl, gz));   // 세로 통로로 돌아간다 (다음 길이 서가를 가로지르지 않게)
       }
@@ -3884,8 +4204,10 @@
         if (d < 0.15) nextNode(p);
         else {
           moving = true;
-          turnTo(p, Math.atan2(dx, dz), dt * 5);
-          var stepLen = Math.min(d, p.speed * (p.speedK || 1) * dt * p.walkW);
+          var want = Math.atan2(dx, dz); turnTo(p, want, dt * 5);
+          var facing = Math.max(0.12, Math.cos(want - p.g.rotation.y));   // 몸이 아직 돌아가는 중이면 천천히 (옆으로 미끄러지지 않게)
+          p.stride = facing;
+          var stepLen = Math.min(d, p.speed * (p.speedK || 1) * dt * p.walkW * facing);
           p.g.position.x += dx / d * stepLen; p.g.position.z += dz / d * stepLen;
         }
       }
@@ -3895,7 +4217,7 @@
     if (p.robot) updateRobot(p, dt, now);
     p.walkW += ((moving ? 1 : 0) - p.walkW) * Math.min(1, dt * 4);
     var ew = p.emote ? p.emote.act.getEffectiveWeight() : 0;   // 로봇이 동작 중이면 그만큼 서 있기를 덜 섞는다
-    if (p.acts.walk) { p.acts.walk.setEffectiveWeight(p.walkW * (1 - ew)); p.acts.walk.timeScale = p.speed * (p.speedK || 1) / 1.25 * (p.walkRate || 1); }
+    if (p.acts.walk) { p.acts.walk.setEffectiveWeight(p.walkW * (1 - ew)); p.acts.walk.timeScale = p.speed * (p.speedK || 1) / 1.25 * (p.walkRate || 1) * (moving ? Math.max(0.45, p.stride || 1) : 1); }
     if (p.acts.idle) p.acts.idle.setEffectiveWeight((1 - p.walkW) * (1 - ew));
     p.mixer.update(dt);
     applyLook(p, now);
@@ -3967,7 +4289,7 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') savePos(); });
   function teleport(b) {
     if (b.floor !== cur) buildFloor(b.floor);
-    camera.position.set(b.x, EYE, b.z + BOOTH_D / 2 + (layout && layout.maze ? -0.9 : 3.8)); yaw = 0; pitch = -0.05; closeMap();   // 미로면 구역 방 안으로
+    camera.position.set(b.x, EYE, b.z + BOOTH_D / 2 + (layout && layout.maze ? -0.9 : 2.6)); yaw = 0; pitch = -0.05; closeMap();   // 미로면 구역 방 안으로
   }
   var reading = false;
   window.addEventListener('keydown', function (e) {
@@ -4041,7 +4363,7 @@
   var seatHitMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
   seatHitMat.userData.keep = true;
   function addSeat(x, z, rot, h, opt) {   // rot: 앉은 사람이 보는 쪽 (사람 모형 rotation.y와 같은 뜻)
-    var st = { x: x, z: z, rot: rot, h: h || 0.46, brunch: !!(opt && opt.brunch), media: !!(opt && opt.media), cinema: !!(opt && opt.cinema), arcade: opt && opt.arcade || '', jazz: !!(opt && opt.jazz) };
+    var st = { x: x, z: z, rot: rot, h: h || 0.46, brunch: !!(opt && opt.brunch), media: !!(opt && opt.media), cinema: !!(opt && opt.cinema), arcade: opt && opt.arcade || '', jazz: !!(opt && opt.jazz), desk: !!(opt && opt.desk) };
     var m = new T.Mesh(unitBox, seatHitMat); m.scale.set(0.62, 0.95, 0.62); m.position.set(x, 0.48, z);
     m.userData.seat = st; st.mesh = m; (parent || floorGroup).add(m);
     seats.push(st);
@@ -4077,7 +4399,7 @@
   function standUp(now) {
     var st = sitting; sitting = null;
     if (!st) return;
-    var ox = st.x + Math.sin(st.rot) * 0.75, oz = st.z + Math.cos(st.rot) * 0.75;
+    var out = st.desk ? -0.75 : 0.75, ox = st.x + Math.sin(st.rot) * out, oz = st.z + Math.cos(st.rot) * out;   // 책상 의자는 뒤로 물러나 일어난다
     if (now) { glide = null; camera.position.y = EYE; }
     else glide = { t: 0, dur: 0.45, fx: camera.position.x, fz: camera.position.z, fy: camera.position.y, tx: ox, tz: oz, ty: EYE };
     sitBtn();
@@ -4157,15 +4479,22 @@
   var loading = 0, MAX_LOAD = 6, NEAR = 9;
   var tmp = new T.Vector3(), loader = new T.TextureLoader();
   function spineTex(b) {
-    var hex = '#' + new T.Color(b.base).getHexString();
+    var hex = '#' + new T.Color(b.base).getHexString(), ink = inkOn(b.base), st = hashStr(b.title + 's') % 3;
     return canvasTex(96, 768, function (g, w, h) {
       g.fillStyle = hex; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 40, w, 6); g.fillRect(0, h - 46, w, 6);
-      g.save(); g.translate(w / 2, h / 2); g.rotate(Math.PI / 2);
-      g.fillStyle = inkOn(b.base); g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = '700 46px ' + FONT;
-      g.fillText(b.title, 0, 0, h - 120);
+      g.fillStyle = ink; g.globalAlpha = 0.55;
+      if (st < 2) { g.fillRect(8, 44, w - 16, 3); g.fillRect(8, h - 96, w - 16, 3); }
+      if (st === 1) { g.fillRect(8, 54, w - 16, 3); g.fillRect(8, h - 106, w - 16, 3); }
+      g.globalAlpha = 1;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 26px ' + FONT; g.fillText(String(b.count), w / 2, h - 56, w - 24);   // 아래: 권수
+      g.save(); g.translate(w / 2, 78); g.rotate(Math.PI / 2);
+      g.textAlign = 'left'; g.font = '700 46px ' + FONT;
+      g.fillText(b.title, 0, 2, h - 210);
       g.restore();
+      var sg = g.createLinearGradient(0, 0, w, 0);   // 둥근 책등 + 윗선반 그늘
+      sg.addColorStop(0, 'rgba(0,0,0,0.5)'); sg.addColorStop(0.25, 'rgba(0,0,0,0.08)'); sg.addColorStop(0.45, 'rgba(255,255,255,0.08)'); sg.addColorStop(0.75, 'rgba(0,0,0,0.1)'); sg.addColorStop(1, 'rgba(0,0,0,0.5)');
+      g.fillStyle = sg; g.fillRect(0, 0, w, h);
+      var tg = g.createLinearGradient(0, 0, 0, h * 0.3); tg.addColorStop(0, 'rgba(0,0,0,0.42)'); tg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = tg; g.fillRect(0, 0, w, h * 0.3);
     });
   }
   function titleCover(b) {
@@ -4186,9 +4515,10 @@
     var cand = [];
     for (var i = 0; i < books.length; i++) {
       var b = books[i];
-      if (b.state) continue;
-      b.mesh.getWorldPosition(tmp);
+      if (b.state && !b.far) continue;
+      if (b.far) { if (!b.wp) b.wp = b.mesh.getWorldPosition(new T.Vector3()); tmp.copy(b.wp); } else b.mesh.getWorldPosition(tmp);
       var d = tmp.distanceTo(camera.position);
+      if (b.far) { b.mesh.visible = d < (b.cover ? 24 : 9); if (b.state) continue; }   // 멀면 묶음 책이 대신한다
       if (d < NEAR) cand.push([d, b]);
     }
     cand.sort(function (a, c) { return a[0] - c[0]; });
@@ -4772,13 +5102,15 @@
   function openModels() {
     [setBox, aiBox, pplBox, outBox].forEach(function (b) { b.classList.remove('on'); }); mdlBox.classList.add('on');
     Array.prototype.forEach.call(mdlBox.querySelectorAll('input[name=l3d-mdl]'), function (i) { i.checked = i.value === MODELS; });
+    Array.prototype.forEach.call(mdlBox.querySelectorAll('input[name=l3d-lay]'), function (i) { i.checked = i.value === LAYOUT_STYLE; });
     el('l3d-mdl-msg').textContent = '';
   }
   el('l3d-mdl-close').addEventListener('click', function () { mdlBox.classList.remove('on'); });
   el('l3d-mdl-save').addEventListener('click', function () {
     var v = (mdlBox.querySelector('input[name=l3d-mdl]:checked') || {}).value || 'basic';
     el('l3d-mdl-msg').textContent = '저장 중...';
-    postJSON('api/lib3d/settings', { models: v }).then(function (d) {
+    var lay = (mdlBox.querySelector('input[name=l3d-lay]:checked') || {}).value || 'library';
+    postJSON('api/lib3d/settings', { layout: lay }).then(function (d) { LAYOUT_STYLE = d.layout === 'maze' ? 'maze' : 'library'; return postJSON('api/lib3d/settings', { models: v }); }).then(function (d) {
       MODELS = d.models;
       if (MODELS === 'real' && !(REAL.sofa || REAL.car)) { el('l3d-mdl-msg').textContent = '저장했습니다. 모형 파일을 받는 중 (약 14MB) - 다 받으면 바로 바뀝니다.'; loadReal(); }
       else { el('l3d-mdl-msg').textContent = '저장했습니다.'; rebuildForModels(); }
@@ -5065,6 +5397,8 @@
       return { key: k, label: (i + 1) + '층 ' + (FLOOR_NAMES[k] || k), libs: list, total: total, booths: [] };
     });
   }
+  // 실내 재질은 천장등이 늘 켜져 있으므로 시간과 상관없이 실내 반사광을 충분히 받는다 (밤에도 서재 안은 밝다)
+  [[M.wall, 0.42], [M.white, 0.42], [M.oak, 0.62], [M.shelfBack, 0.4], [M.floor, 0.6], [M.carpet, 0.6], [M.ceil, 0.45], [M.bookend, 0.5], [M.lampBrass, 0.9], [M.lampGreen, 0.8], [M.steel, 0.8], [M.black, 0.45], [bookMat, 0.8], [paperMat, 0.7]].forEach(function (q) { q[0].envMapIntensity = q[1]; q[0].userData.envSet = true; });
   var shared = [].concat.apply([], Object.keys(M).map(function (k) { return M[k]; }));   // 배열(나뭇잎·외벽 색)도 펼친다
   function disposeGroup(g) {
     g.traverse(function (o) {
@@ -5108,7 +5442,7 @@
       if (r() < 0.85) poster(x, L.front - 0.12, Math.PI);
     }
     // 안쪽 벽
-    for (x = -L.w / 2 + 2.5; x < L.w / 2 - 2; x += step + r() * 0.8) {
+    for (x = -L.w / 2 + 2.5; !L.solid && x < L.w / 2 - 2; x += step + r() * 0.8) {   // (도서관 서가면 안쪽 벽은 벽 서가)
       if (L.maze && L.maze.backX.some(function (bx) { return Math.abs(bx - x) < 1.2; })) continue;   // 미로 벽이 닿는 곳은 비운다
       if (r() < 0.85) poster(x, L.back + 0.12, 0);
     }
@@ -5116,7 +5450,7 @@
   function dimEnv(root) {   // 환경 반사광은 은은하게 (재질마다 한 번)
     if (!scene.environment) return;
     root.traverse(function (o) {
-      [].concat(o.material || []).forEach(function (m) { if (m && m.isMeshStandardMaterial && !m.userData.envSet) { m.envMapIntensity = m === M.floor ? 0.12 : 0.3; m.userData.envSet = true; } });
+      [].concat(o.material || []).forEach(function (m) { if (m && m.isMeshStandardMaterial && !m.userData.envSet) { m.envMapIntensity = 0.55; m.userData.envSet = true; } });
     });
   }
   function buildFloor(i) {
@@ -5134,7 +5468,8 @@
     addBuilding(fl, COLS, fl.cinema ? 1 : Math.ceil(fl.libs.length / COLS));
     applyOutside.force = true; applyOutside();
     fl.libs.forEach(function (lib, j) { addSection(lib, j); });
-    if (!fl.cinema) addMaze(i + 1);
+    if (layout.solid) { addLibraryRooms(fl); floorShade(layout.lamps); }
+    else if (!fl.cinema) addMaze(i + 1);
     addStairs(fl);   // 걸어서 오르내리는 계단   // 미로 서가 (입구 로비 뒤부터 서가 층 전체)
     if (i === 0 && ARCADE.length && layout) { var sp0 = arcadeSpan(layout); if (sp0.x1 >= -layout.w / 2 + 6) ARC_X = [sp0.x1 - 0.8, sp0.x0 + 0.8]; }   // 포스터보다 먼저 자리를 잡는다
     addPosters(fl, i + 1);
@@ -5167,7 +5502,7 @@
         BRUNCH_ON = !!d.brunch_on;
         if (d.ai) setAI(d.ai);
         PEOPLE = d.people || {};
-        MODELS = d.models === 'real' ? 'real' : 'basic'; loadReal();
+        MODELS = d.models === 'real' ? 'real' : 'basic'; LAYOUT_STYLE = d.layout === 'maze' ? 'maze' : 'library'; loadReal();
         if (d.banner) { BANNER = d.banner; if (el('l3d-out').classList.contains('on')) openOutside(); }
         if (d.outside) OUTSIDE = Object.assign({ time: 'auto', season: 'auto', weather: 'clear', city: '광주' }, d.outside);
         if (!CITY_W) loadCityWeather(false);
@@ -6509,7 +6844,7 @@
         if (p.fresh) { p.fresh = false; if (hasOffice && !s.where) p.g.position.set(OFFICE.door.x, 0, OFFICE.door.z); else if (pos) p.g.position.set(pos[0], 0, pos[1]); }   // 위치를 아는 사람은 처음부터 그 자리에
       }
       if (p.courierBot) { courierRoute(p, s); pos = [p.goal[0], p.goal[1]]; face = p.goal[2]; }
-      if (pos && !p.courierBot && layout && layout.maze) {   // 미로 서가: 뚫린 길로 돌아서 간다
+      if (pos && !p.courierBot && layout && (layout.maze || layout.lg)) {   // 미로 서가: 뚫린 길로 돌아서 간다
         var mk = cur + ':' + pos[0].toFixed(1) + ',' + pos[1].toFixed(1);
         if (p.mazeKey !== mk) {
           p.mazeKey = mk;
