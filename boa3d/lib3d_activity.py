@@ -20,6 +20,7 @@ from . import bookoasis_db, config, lib3d_presence
 log = logging.getLogger("boa3d.activity")
 WHO = "서재 소식"
 POLL_SEC = 45
+IDLE_SEC = 300          # 서재에 아무도 없을 때의 확인 간격 (누가 들어오면 바로 확인)
 JOIN_GAP = 600          # 같은 사람이 다시 들어와도 이 시간 안에는 또 알리지 않는다
 REPEAT_GAP = 1800       # 같은 사람·같은 작품
 ADULT_RATINGS = ("청소년관람불가", "청불", "nc-17", "x", "xxx", "18+", "19", "19+", "r18", "tv-ma")
@@ -228,7 +229,7 @@ def _loop():
                 poll_once()
         except Exception:  # noqa: BLE001
             log.exception("서재 소식")
-        time.sleep(POLL_SEC)
+        lib3d_presence.rest(POLL_SEC, IDLE_SEC)
 
 
 def status():
