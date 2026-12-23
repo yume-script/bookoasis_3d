@@ -4,6 +4,7 @@
   - 1층 등 일반 층의 함께 보기 채팅(chat), AI 직원·손님이 소리 내어 한 말(staff), 배달 도착(delivery) - LIB3D_DISCORD_SEND로 고름
   - 디스코드에는 "이름 (3D 서재)"로 보인다. 귓속말(@사서 문답)·성인 층은 보내지 않고, @everyone 같은 멘션은 막는다.
 받기 (디스코드 → 3D 서재): 봇 토큰 LIB3D_DISCORD_BOT_TOKEN으로 그 채널의 새 메시지를 LIB3D_DISCORD_POLL_SEC(3초)마다 읽는다
+    (서재에 아무도 없으면 IDLE_SEC마다, 누가 들어오면 바로)
   - 채널은 LIB3D_DISCORD_CHANNEL_ID, 비우면 웹후크가 걸린 채널 (스레드로 보내면 그 스레드)
   - 스레드로 보내려면 웹후크 주소 뒤에 ?thread_id=스레드ID 를 붙이거나 LIB3D_DISCORD_THREAD_ID에 적는다
   - 말한 사람은 "[LIB3D_DISCORD_LABEL] 이름"(예: [출판사] 애순이)으로 1층 채팅에 바로 보이고, 길 건너 사무실의 회의 탁자 의자에 앉아 말풍선을 띄운다 (사무실을 안 쓰면 1층 라운지)
@@ -27,6 +28,7 @@ from . import config, lib3d_presence
 log = logging.getLogger("boa3d.discord")
 API = "https://discord.com/api/v10"
 UA = "DiscordBot (https://github.com/yume-script/bookoasis_3d, 1.0)"
+IDLE_SEC = 60          # 서재에 아무도 없을 때 디스코드를 읽는 간격
 STAY_SEC = 180         # 디스코드 손님이 마지막으로 말한 뒤 서재에 머무는 시간
 ENTER_SEC = 6          # 입구에서 라운지로 걸어 들어오는 동안
 LEAVE_SEC = 20         # 입구로 걸어 나가는 동안
@@ -240,7 +242,7 @@ def _recv_loop():
             sec = max(2.0, float(_env("LIB3D_DISCORD_POLL_SEC", "3") or 3))
         except ValueError:
             sec = 3.0
-        time.sleep(sec + backoff)
+        lib3d_presence.rest(sec + backoff, IDLE_SEC)
         if not recv_on():
             continue
         try:

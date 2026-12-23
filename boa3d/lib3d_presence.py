@@ -13,6 +13,7 @@ CHAT_MAX_LEN = 200
 CHAT_MIN_GAP = 0.8     # 한 사람이 채팅을 보내는 최소 간격(초)
 
 _LOCK = threading.Lock()
+_ARRIVED = threading.Condition(_LOCK)   # 비어 있던 서재에 누가 들어오면 쉬던 백그라운드 작업을 깨운다
 _STATE = {}            # 사용자 → {floor, x, z, yaw, moving, reading, t}
 _CHAT = []             # [{id, user, floor, text, t}]
 _SEQ = {"chat": 0}
@@ -81,6 +82,7 @@ def update(key, body, name=None):
         _STATE[key] = {"floor": floor, "x": _num(body.get("x")), "z": _num(body.get("z")), "yaw": _num(body.get("yaw"), -100, 100),
                        "moving": bool(body.get("moving")), "reading": str(reading)[:80] if reading else "",
                        "sit": bool(body.get("sit")), "name": name or key.split("#")[0], "t": now}
+        _ARRIVED.notify_all()
         _clean(now)
         others = [dict(v, user=v["name"], id=k) for k, v in _STATE.items() if k != key and v["floor"] == floor]
         online = [{"user": v["name"], "id": k, "floor": v["floor"], "reading": v["reading"]} for k, v in sorted(_STATE.items(), key=lambda kv: kv[1]["name"])]
@@ -177,6 +179,16 @@ def active_count():
     with _LOCK:
         _clean(time.time())
         return len(_STATE)
+
+
+def rest(busy_sec, idle_sec):
+    """백그라운드 반복 작업의 쉬는 시간: 사람이 있으면 busy_sec, 없으면 idle_sec까지 (쉬는 중에 누가 들어오면 바로 깬다)"""
+    with _ARRIVED:
+        _clean(time.time())
+        if not _STATE:
+            _ARRIVED.wait_for(lambda: bool(_STATE), timeout=max(busy_sec, idle_sec))
+            return
+    time.sleep(busy_sec)
 
 
 def stats():
