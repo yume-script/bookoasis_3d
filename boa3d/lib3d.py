@@ -116,6 +116,22 @@ def _series(gw, library_id, limit, db_type=""):
     return list(groups.values())[:limit]
 
 
+def _mark_images(gw, series):
+    """그림으로 된 책(만화·그림책: zip·cbz)에 img 표시 - 책상 손님이 펴 놓고 읽을 책을 고르는 데 쓴다"""
+    ids = [x["last"] for x in series if x.get("last")]
+    if not ids:
+        return series
+    try:
+        rows = gw.fetch_all("SELECT id, file_path FROM books WHERE id IN (" + ",".join(["%s"] * len(ids)) + ")", tuple(ids))
+        img = {int(r["id"]) for r in rows if str(r.get("file_path") or "").lower().endswith((".zip", ".cbz"))}
+    except Exception:  # noqa: BLE001 - 표시가 없어도 서재는 그대로 보인다
+        return series
+    for x in series:
+        if x.get("last") in img:
+            x["img"] = 1
+    return series
+
+
 # ── 설정: 보여 줄 보관함 (DATA_DIR/lib3d.json {"libraries": ["세션:번호", …]} - 없거나 null이면 전부) ──
 def _settings_path():
     return os.path.join(config.data_dir(), "lib3d.json")
@@ -431,6 +447,8 @@ def data(force=False):
                 if chosen is not None and "%s:%s" % (db_type, lib["id"]) not in chosen:
                     continue
                 series = _series(gw, int(lib["id"]), limit, db_type)
+                if db_type not in ("audiobook", "video"):
+                    _mark_images(gw, series)
                 if series:
                     libs.append({"key": "%s:%s" % (db_type, lib["id"]), "db_type": db_type, "id": int(lib["id"]),
                                  "name": lib.get("name") or "보관함 %s" % lib["id"], "series": series})

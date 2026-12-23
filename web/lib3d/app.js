@@ -28,7 +28,7 @@
   }
   scene.background = new T.Color(0xf3efe8);
   scene.fog = new T.Fog(0xf3efe8, 40, 120);
-  var camera = new T.PerspectiveCamera(60, 1, 0.05, 520);
+  var camera = new T.PerspectiveCamera(60, 1, 0.05, 620);
   var EYE = 1.62, CEIL = 5.4;
   var hemi = new T.HemisphereLight(0xffffff, 0xcbb89c, scene.environment ? 0.3 : 0.6); scene.add(hemi);
   scene.add(new T.AmbientLight(0xffffff, 0.12));
@@ -715,7 +715,10 @@
   var hall = { x0: -20, x1: 20, z0: -40, z1: 10 };
   var elevator = null;
   // ── 창밖 경치: 먼 하늘·산·도시(둘러싼 원통 그림) + 길·보도·가로수·건너편 건물(실제 입체, 걸으면 시차가 생긴다) ──
-  var SCENE_R = 130;   // 먼 경치 원통 반지름
+  var SCENE_R = 130;   // 먼 경치 원통의 가장 작은 반지름
+  function sceneR(back, front) {   // 서재가 아무리 길어도(보관함이 많을 때) 뒤뜰부터 캠핑장 뒤 숲까지 원통 안에 들어가게
+    var cz = (front + back) / 2; return Math.max(SCENE_R, front + PLAZA_D + RIVER_GAP + RIVER_W + CAMP_D + 33 - cz, cz - back + 60);
+  }
   var grassTex = canvasTex(256, 256, function (g, w, h) {
     var r = rnd(31); g.fillStyle = '#8aa36f'; g.fillRect(0, 0, w, h);
     for (var i = 0; i < 2200; i++) { g.fillStyle = 'rgba(' + (60 + Math.floor(r() * 60)) + ',' + (100 + Math.floor(r() * 60)) + ',50,' + (0.15 + r() * 0.25) + ')'; g.fillRect(r() * w, r() * h, 2, 2 + r() * 3); }
@@ -810,6 +813,7 @@
     uv.needsUpdate = true; return gq;
   }
   Object.assign(M, {
+    skyTop: new T.MeshBasicMaterial({ color: 0x7fb2e3, side: T.DoubleSide, fog: false, depthWrite: false }),   // 하늘 원통의 뚜껑 (그림 맨 위와 같은 색)
     pano: new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false }),   // 깊이를 쓰지 않아 원통 너머의 큰 산·숲이 그 위에 그려진다   // 그림은 applyOutside()가 상태별로
     lightPool: new T.MeshBasicMaterial({ map: canvasTex(64, 64, function (g) { var gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,214,150,0.55)'); gr.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, opacity: 0 }),
     streetLight: new T.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0x000000, emissiveIntensity: 1.6, roughness: 0.4 }),
@@ -1057,6 +1061,7 @@
     applyOutside.force = false;
     OUT = o;
     var night = o.time === 'night', dusk = o.time === 'dusk', grey = o.weather !== 'clear', winter = o.season === 'winter';
+    M.skyTop.color.copy(lin(o.time === 'night' ? (o.weather !== 'clear' ? 0x121722 : 0x0b1430) : o.time === 'dusk' ? (o.weather !== 'clear' ? 0x5c5a66 : 0x3d4f86) : o.weather === 'clear' ? 0x7fb2e3 : o.weather === 'cloudy' ? 0x9aa5b0 : 0x7f8994));
     M.pano.map = makePano(o); M.pano.needsUpdate = true;
     // 바깥 물체는 실내 조명을 같이 받으므로 시간·날씨만큼 색을 어둡게 한다 (밤에는 켜진 창·가로등만 밝게)
     var f = night ? 0.13 : dusk ? 0.7 : grey ? 0.8 : 1;
@@ -1377,8 +1382,7 @@
     return g;
   }
   function loopOf(w, back, front) {   // 순환 도로: 양옆 길을 서재 뒤(z0)와 캠핑장 뒤(z1)에서 잇는다
-    var cz = (front + back) / 2, rz1 = front + PLAZA_D + RIVER_GAP + RIVER_W;
-    return { hx: w / 2 + 9, z0: back - 26, z1: Math.min(rz1 + CAMP_D, cz + SCENE_R - 22) + 5 };
+    return { hx: w / 2 + 9, z0: back - 26, z1: front + PLAZA_D + RIVER_GAP + RIVER_W + CAMP_D + 5 };
   }
   function loopAt(L, off, s) {   // 차선(off: 바깥 +, 안 -)을 따라 s만큼 간 자리와 방향. 오른쪽 길은 +z, 앞길은 -x, 왼쪽 길은 -z, 뒷길은 +x
     var rad = 4.5 + off, hx = L.hx + off, za = L.z0 - off, zb = L.z1 + off;
@@ -1479,9 +1483,10 @@
   function addOutside(w, back, front, floorIdx) {
     var gy = -floorIdx * 4.5 - 0.05, cz = (front + back) / 2, d = front - back, r = rnd(53 + floorIdx);
     var rz0 = front + PLAZA_D + RIVER_GAP, rz1 = rz0 + RIVER_W;   // 서재 앞 강 (땅은 addRiverCamp가 강 양쪽으로 깐다)
-    var pano = new T.Mesh(new T.CylinderGeometry(SCENE_R, SCENE_R, 110, 64, 1, true), M.pano);
-    add(pano, 0, EYE - 110 * 0.3 + 110 / 2, cz);   // 그림의 지평선(아래에서 30%)을 눈높이에 맞춘다
+    var pR = sceneR(back, front), pH = 110 * pR / SCENE_R, pano = new T.Mesh(new T.CylinderGeometry(pR, pR, pH, 64, 1, true), M.pano);
+    add(pano, 0, EYE - pH * 0.3 + pH / 2, cz);   // 그림의 지평선(아래에서 30%)을 눈높이에 맞춘다
     pano.rotation.y = floorIdx * 1.3; pano.renderOrder = -10;
+    var lid = new T.Mesh(new T.CircleGeometry(pR, 64), M.skyTop); lid.rotation.x = Math.PI / 2; lid.renderOrder = -11; add(lid, 0, EYE - pH * 0.3 + pH - 0.05, cz);
     var LP = loopOf(w, back, front), len = LP.z1 - LP.z0 + 8, lcz = (LP.z0 + LP.z1) / 2;   // 길은 순환 도로 끝까지만
     var r2 = rnd(977 + floorIdx), Lp = [], Lm = [], La = [], LEAFC = [[], [], [], []];   // 건물 장식(난간 돌·어두운 쇠·밝은 설비) - 한꺼번에 그린다
     var signed = { gallery: false, jazz: false, office: false, next: 0 };
@@ -1865,15 +1870,15 @@
     BIRD.mats.forEach(function (m) { m.color.setScalar(Math.max(0.35, f)); m.envMapIntensity = envOut; });
   }
   function addRiverCamp(w, back, front, gy, floorIdx) {
-    var cz = (front + back) / 2, z0 = front + PLAZA_D + RIVER_GAP, z1 = z0 + RIVER_W, W = SCENE_R * 2;
-    var farZ = cz + SCENE_R - 4, campZ1 = Math.min(z1 + CAMP_D, farZ - 18), hw = w / 2 + 4.6, r = rnd(907);
+    var cz = (front + back) / 2, z0 = front + PLAZA_D + RIVER_GAP, z1 = z0 + RIVER_W, sR = sceneR(back, front), W = sR * 2;
+    var campZ1 = z1 + CAMP_D, hw = w / 2 + 4.6, r = rnd(907);
     var walk = floorIdx === 0 && cur === 0;
     RV = walk ? { z0: z0, z1: z1, cz1: campZ1, hw: hw, blocks: [], rects: [], seats: [], fire: null } : null;
     campFx = { night: 0.25, flames: [], light: null, t: 0, horses: [], paddock: null, group: null, birds: [], birdKinds: [], sky: { x: 0, y: gy, z: (z0 + z1) / 2 + 8 }, dark: false };
     function plane(wd, dp, mat, x, y, z) { var m = new T.Mesh(new T.PlaneGeometry(wd, dp), mat); m.rotation.x = -Math.PI / 2; return add(m, x, y, z); }
     function ubox(sx, sy, sz, mat, x, y, z) { var m = new T.Mesh(unitBox, mat); m.scale.set(sx, sy, sz); return add(m, x, y, z); }
     // 땅(강 이쪽·저쪽) + 강물(땅보다 낮게) + 돌 둑
-    var nearD = z0 - (cz - SCENE_R), farD = cz + SCENE_R - z1;
+    var nearD = z0 - (cz - sR), farD = cz + sR - z1;
     plane(W, nearD, M.grass, 0, gy, z0 - nearD / 2); plane(W, farD, M.grass, 0, gy, z1 + farD / 2);
     plane(W, RIVER_W, CAMP.water, 0, gy - 0.85, (z0 + z1) / 2);
     ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z0 + 0.25); ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z1 - 0.25);
@@ -4422,8 +4427,10 @@
     deskReaders.forEach(function (d) { d.dead = true; d.pages.forEach(function (m) { if (m.map) m.map.dispose(); }); }); deskReaders = []; deskHits = [];
     seats.forEach(function (st) { st.reader = null; });
     var isBook = function (l) { return l.db_type !== 'audiobook' && l.db_type !== 'video' && l.series && l.series.length; };
-    var libs = (fl.libs || []).filter(isBook);
-    if (!libs.length) floors.forEach(function (f) { libs = libs.concat((f.libs || []).filter(function (l) { return isBook(l) && l.db_type === 'general'; })); });   // 오디오북·비디오 층에서는 일반 책을 가져와 읽는다
+    var drawn = function (l) { return l.series.some(function (q) { return q.img && q.last; }); };
+    var libs = (fl.libs || []).filter(isBook); if (libs.some(drawn)) libs = libs.filter(drawn);   // 펼친 쪽이 보이는 만화·그림책을 읽는다 (그런 책이 없는 층이면 아무 책이나)
+    if (!libs.length) floors.forEach(function (f) { libs = libs.concat((f.libs || []).filter(function (l) { return isBook(l) && l.db_type === 'general'; })); });
+    if (libs.some(drawn)) libs = libs.filter(drawn);   // 오디오북·비디오 층에서는 일반 책을 가져와 읽는다
     var free = seats.filter(function (st) { return st.desk && !st.brunch && st.mesh.parent; }), r = rnd(seed * 311 + 77), q = 0;
     if (!libs.length || !free.length) return;
     var lobby = free.filter(function (st) { return st.z > -10; }), used = [];
@@ -4431,7 +4438,7 @@
       var from = i % 3 < 2 && lobby.length ? lobby : free, st = null;
       for (var t = 0; t < 12 && !st; t++) { var c = from[Math.floor(r() * from.length)]; if (!used.some(function (u) { return Math.hypot(u.x - c.x, u.z - c.z) < 1.3; })) st = c; }   // 바로 옆자리·맞은편은 비운다
       if (!st) continue; used.push(st);
-      var lib = libs[Math.floor(r() * libs.length)], s = null; for (t = 0; t < 8 && !(s && s.last); t++) s = lib.series[Math.floor(r() * lib.series.length)];
+      var lib = libs[Math.floor(r() * libs.length)], pool = drawn(lib) ? lib.series.filter(function (q) { return q.img && q.last; }) : lib.series, s = null; for (t = 0; t < 8 && !(s && s.last); t++) s = pool[Math.floor(r() * pool.length)];
       if (!s || !s.last) continue;
       var p = null; for (t = 0; t < 5; t++) { p = makePerson(seed * 227 + 19 + (q++) * 41); if (!p.mixer || findBone(p.model, 'LeftForeArm')) break; }
       p.kind = 'desk'; place(p, st.x, st.z, st.rot);
