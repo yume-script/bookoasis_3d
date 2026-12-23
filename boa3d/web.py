@@ -379,6 +379,7 @@ class Handler(BaseHTTPRequestHandler):
                                             outside=lib3d.load_settings().get("outside") or {},
                                             pixiv=lib3d_pixiv.public(auth.is_admin(user)),
                                             models=lib3d.load_settings().get("models") or "basic",
+                                            layout=lib3d.load_settings().get("layout") or "library",
                                             banner=lib3d.banner_info(), street=lib3d.street(), ymplayer=lib3d.ymplayer_url(), ymproxy=lib3d_ymp.configured(), arcade=arcade_menu(mods), ymplayer_embed=lib3d.ymplayer_embed(), success=True))
             if path.startswith("/api/lib3d/brunch/"):   # 1층 브런치 연재 낭독 코너 (브런치 공개 글이라 관람자도)
                 return self._brunch_get(path, {k: v[0] for k, v in q.items() if v})
@@ -710,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"success": False, "error": str(e)})
             if "models" in context and "libraries" not in context:   # 3D 모형 선택만 저장
                 return self._send(200, {"success": True, "models": lib3d.save_models(context.get("models"))})
+            if "layout" in context and "libraries" not in context:   # 서가 배치만 저장
+                return self._send(200, {"success": True, "layout": lib3d.save_layout(context.get("layout"))})
             if "outside" in context and "libraries" not in context:   # 창밖 풍경만 저장
                 if not isinstance(context["outside"], dict):
                     return self._send(400, {"success": False, "error": "outside는 {time, season, weather, city} 형식이어야 합니다."})

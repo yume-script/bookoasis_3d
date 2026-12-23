@@ -14,10 +14,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 TMP = tempfile.mkdtemp(prefix="boa3d_test_")
 DB = os.path.join(TMP, "bo_general.db")
-os.environ.update({"DATA_DIR": os.path.join(TMP, "data"), "BOOKOASIS_DB_URL": "sqlite:///" + DB, "BOOKOASIS_DB_TYPES": "general",
+os.environ.update({"DATA_DIR": os.path.join(TMP, "data"), "BOOKOASIS_DB_URL": "sqlite:///" + os.path.join(TMP, "bo_{db_type}.db"), "BOOKOASIS_DB_TYPES": "general,audiobook,video",
                    "LIB3D_EVENT_TOKEN": "evt-token", "UPDATE_CHECK_URL": "", "BOA3D_ENV_FILE": os.path.join(TMP, ".env")})
 
-from boa3d import auth, lib3d_events, lib3d_presence, web  # noqa: E402
+from boa3d import auth, lib3d, lib3d_ai, lib3d_events, lib3d_presence, web  # noqa: E402
 
 
 def _db():
@@ -32,6 +32,27 @@ def _db():
     """)
     con.commit()
     con.close()
+    # 새 BookOasis: 오디오북·비디오는 books가 비어 있고 따로 둔 표에 있다 (작품 하나 = 폴더 하나)
+    for t, tb, n, sub in (("audiobook", "audiobooks", "total_tracks", "author TEXT, publisher TEXT"), ("video", "videos", "total_episodes", "genres TEXT")):
+        folder = os.path.join(TMP, t, "작품")
+        os.makedirs(folder)
+        for i in (2, 1, 10):
+            open(os.path.join(folder, "%d화.%s" % (i, "mp3" if t == "audiobook" else "mp4")), "wb").close()
+        with open(os.path.join(folder, "poster.jpg"), "wb") as f:
+            f.write(b"\xff\xd8" + b"p" * 500)
+        con = sqlite3.connect(os.path.join(TMP, "bo_%s.db" % t))
+        con.executescript("""
+            CREATE TABLE libraries (id INTEGER PRIMARY KEY, name TEXT, path TEXT);
+            CREATE TABLE books (id INTEGER PRIMARY KEY, library_id INT, file_path TEXT, series_name TEXT, is_deleted INT,
+                                cover_image TEXT, title TEXT, file_format TEXT);
+            CREATE TABLE %s (id INTEGER PRIMARY KEY, library_id INT, title TEXT, poster TEXT, description TEXT, folder_path TEXT,
+                             is_deleted INT, %s INT, %s);
+            INSERT INTO libraries VALUES (1, '보관함', '/x');""" % (tb, n, sub))
+        con.executemany("INSERT INTO %s (id, library_id, title, poster, description, folder_path, is_deleted, %s) VALUES (?,1,?,?,'소개',?,?,3)" % (tb, n),
+                        [(7, "작품", os.path.join(folder, "poster.jpg"), folder, 0), (8, "지운 작품", "", folder, 1),
+                         (9, "바깥 포스터", os.path.join(TMP, "bo_general.db"), folder, 0)])
+        con.commit()
+        con.close()
 
 
 class Client:
@@ -94,7 +115,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((mods["lib3d"], mods["role"]), (True, "admin"))
         code, data = c.req("/api/lib3d/data")
         self.assertEqual(code, 200)
-        self.assertEqual([lib["name"] for lib in data["libraries"]], ["만화"])
+        self.assertEqual([lib["name"] for lib in data["libraries"]], ["만화", "보관함", "보관함"])
         code, page = c.req("/library3d")
         self.assertEqual(code, 200)
         self.assertIn(b"library3d/app.js", page)
@@ -116,6 +137,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(v.req("/api/lib3d/agents")[0], 403)
         self.assertEqual(v.req("/api/users")[0], 403)
         self.assertEqual(v.req("/api/lib3d/settings", {"libraries": None})[0], 403)
+        # 서가 배치
+        self.assertEqual(c.req("/api/lib3d/data")[1].get("layout"), "library")
+        code, body = c.req("/api/lib3d/settings", {"layout": "maze"})
+        self.assertEqual(code, 200)
+        self.assertEqual(body.get("layout"), "maze")
+        code, body = c.req("/api/lib3d/settings", {"layout": "이상한값"})
+        self.assertEqual(code, 200)
+        self.assertEqual(body.get("layout"), "library")
+        self.assertEqual(v.req("/api/lib3d/settings", {"layout": "maze"})[0], 403)
+
+    def test_media_tables(self):
+        """오디오북·비디오를 따로 둔 표에서: 층(보관함)·표지·트랙·열기"""
+        for t in ("audiobook", "video"):
+            lib = [x for x in lib3d.data(force=True)["libraries"] if x["db_type"] == t][0]
+            self.assertEqual([(s["title"], s["count"], s["last"]) for s in lib["series"]], [("바깥 포스터", 3, 9), ("작품", 3, 7)])
+            key = t + ":7"
+            self.assertEqual([v["key"] for v in lib3d.volumes(key)], [key])
+            info = lib3d.book_info(key)
+            self.assertEqual([x["name"] for x in info["tracks"]], ["1화", "2화", "10화"])
+            self.assertTrue(lib3d.media_file(key, 2)[0].endswith("10화.mp3" if t == "audiobook" else "10화.mp4"))
+            self.assertTrue(lib3d.open_url(key)[1].endswith("작품"))
+            self.assertGreater(len(lib3d.cover(key)[0]), 200)
+            self.assertEqual(lib3d._poster_file(os.path.join(TMP, "bo_general.db"), os.path.join(TMP, t, "작품")), b"")   # 작품 폴더 밖은 읽지 않는다
+            self.assertRaises(ValueError, lib3d.volumes, t + ":999")
+        self.assertEqual(lib3d_ai._book_detail("audiobook", 7)["summary"], "소개")
 
     def test_events(self):
         c = Client(self.base)

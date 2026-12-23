@@ -345,6 +345,12 @@ _CHAT_JSON_RULE = '답은 JSON 객체 하나만: {"lines": [{"who": 0, "text": "
 
 def _book_detail(db_type, book_id):
     gw = bookoasis_db.gateway(db_type)
+    media = lib3d.media_table(db_type)
+    if media:   # 오디오북·비디오를 따로 둔 BookOasis
+        try:
+            return gw.fetch_one("SELECT title, title AS series_name, " + media[2] + " FROM " + media[0] + " WHERE id = %s", (book_id,)) or {}
+        except Exception:  # noqa: BLE001
+            return {}
     for cols in ("title, series_name, author, genre, tags, summary, publisher", "title, series_name"):
         try:
             rows = gw.fetch_all("SELECT " + cols + " FROM books WHERE id = %s", (book_id,))
