@@ -22,7 +22,17 @@ from urllib.request import Request, urlopen
 
 from . import bookoasis_db, config
 
-VERSION = "2.62.1"   # bookoasis_3d (BookOasis Assistant 2.49.0의 3D 서재에서 떼어냄)
+
+def _read_version():
+    """버전은 저장소의 VERSION 파일 한 곳에만 적는다 (업데이트 확인도 GitHub의 같은 파일을 본다)"""
+    try:
+        with open(os.path.join(config.ROOT, "VERSION"), encoding="utf-8") as f:
+            return str(json.load(f)["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return "0.0.0"
+
+
+VERSION = _read_version()   # 켤 때 한 번 - 파일만 새로 받고 다시 시작하지 않았으면 예전 버전으로 보인다
 CACHE_SEC = 300
 COVER_WIDTH = 200
 _DATA = {"at": 0.0, "v": None}
