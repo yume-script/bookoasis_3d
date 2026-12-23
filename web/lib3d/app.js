@@ -813,6 +813,7 @@
     uv.needsUpdate = true; return gq;
   }
   Object.assign(M, {
+    land: new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor }),   // 먼 산줄기·도시 (해·달 앞에 그린다)
     skyTop: new T.MeshBasicMaterial({ color: 0x7fb2e3, side: T.DoubleSide, fog: false, depthWrite: false }),   // 하늘 원통의 뚜껑 (그림 맨 위와 같은 색)
     pano: new T.MeshBasicMaterial({ side: T.BackSide, fog: false, depthWrite: false }),   // 깊이를 쓰지 않아 원통 너머의 큰 산·숲이 그 위에 그려진다   // 그림은 applyOutside()가 상태별로
     lightPool: new T.MeshBasicMaterial({ map: canvasTex(64, 64, function (g) { var gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,214,150,0.55)'); gr.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, opacity: 0 }),
@@ -924,8 +925,8 @@
   var CITY_W = null;   // 기준 도시의 지금 날씨 { city, weather, text, temp } (서버가 Open-Meteo에서 받아 15분 보관)
   var OUT = null;                                                       // 지금 적용된 실제 값
   function resolveOutside() {
-    var now = new Date(), hr = now.getHours() + now.getMinutes() / 60, mo = now.getMonth() + 1;
-    var time = OUTSIDE.time !== 'auto' ? OUTSIDE.time : (hr >= 6.5 && hr < 17 ? 'day' : hr >= 17 && hr < 19 ? 'dusk' : 'night');
+    var now = new Date(), mo = now.getMonth() + 1;
+    var time = OUTSIDE.time !== 'auto' ? OUTSIDE.time : skyTime(skyAt(now.getTime()).sunAlt);   // 기준 도시의 실제 해 높이
     var season = OUTSIDE.season !== 'auto' ? OUTSIDE.season : (mo >= 3 && mo <= 5 ? 'spring' : mo >= 6 && mo <= 8 ? 'summer' : mo >= 9 && mo <= 11 ? 'autumn' : 'winter');
     var weather = OUTSIDE.weather;
     if (weather === 'auto' && CITY_W && CITY_W.weather) weather = CITY_W.weather;   // 기준 도시의 실제 날씨
@@ -939,29 +940,102 @@
     spring: [0xf2b8c6, 0xf6c9d4, 0xe9a3b8, 0xffdbe4], summer: [0x5d8a4e, 0x6f9a55, 0x4f7a44, 0x83a862],
     autumn: [0xd9822b, 0xc8562a, 0xe0a43a, 0xb84a2a], winter: [0xe9edf1, 0xdfe5ea, 0xf3f5f7, 0xd5dce2]
   };
+  // ── 실시간 해·달: 기준 도시에서 지금 보이는 자리와 모양 (문과 큰 산 쪽이 남쪽, 동쪽은 +x) ──
+  function skyAt(ms) {   // 해는 0.01도, 달은 0.1도 안쪽 (Meeus 약식). 방향은 [동, 위, 남], 거리는 지구 반지름
+    var R = Math.PI / 180, d = (ms - 946728000000) / 86400000, e = (23.4393 - 3.56e-7 * d) * R, S = function (a) { return Math.sin(a * R); }, C = function (a) { return Math.cos(a * R); };
+    var lat = (CITY_W && CITY_W.lat != null ? CITY_W.lat : 35.16) * R, lon = CITY_W && CITY_W.lon != null ? CITY_W.lon : 126.85;
+    var st = (280.46061837 + 360.98564736629 * d + lon) * R, cs = Math.cos(st), ss = Math.sin(st), cl = Math.cos(lat), sl = Math.sin(lat);
+    function hor(l, b, dist) {   // 황도 좌표 → 이 도시의 지평 좌표
+      var x = C(b) * C(l), y0 = C(b) * S(l), z0 = S(b), y = y0 * Math.cos(e) - z0 * Math.sin(e), z = y0 * Math.sin(e) + z0 * Math.cos(e), h = x * cs + y * ss;
+      return new T.Vector3((-x * ss + y * cs) * dist, (h * cl + z * sl) * dist, (h * sl - z * cl) * dist);
+    }
+    var g = 357.5291 + 0.98560028 * d, sunL = 280.459 + 0.98564736 * d + 1.915 * S(g) + 0.02 * S(2 * g);
+    var L = 218.3165 + 13.17639648 * d, D = 297.8502 + 12.19074912 * d, m = 134.9634 + 13.06499295 * d, F = 93.2721 + 13.22935024 * d;
+    var ml = L + 6.2888 * S(m) + 1.274 * S(2 * D - m) + 0.6583 * S(2 * D) + 0.2136 * S(2 * m) - 0.1851 * S(g) - 0.1143 * S(2 * F) + 0.0588 * S(2 * D - 2 * m) + 0.0571 * S(2 * D - g - m)
+      + 0.0533 * S(2 * D + m) + 0.0458 * S(2 * D - g) - 0.0409 * S(g - m) - 0.0347 * S(D) - 0.0304 * S(g + m) + 0.0153 * S(2 * D - 2 * F) - 0.0125 * S(m + 2 * F) + 0.011 * S(m - 2 * F);
+    var mb = 5.1281 * S(F) + 0.2806 * S(m + F) + 0.2777 * S(m - F) + 0.1732 * S(2 * D - F) + 0.0554 * S(2 * D - m + F) + 0.0463 * S(2 * D - m - F) + 0.0326 * S(2 * D + F) + 0.0172 * S(2 * m + F);
+    var dist = (385001 - 20905 * C(m) - 3699 * C(2 * D - m) - 2956 * C(2 * D) - 570 * C(2 * m)) / 6378.14;
+    var s = hor(sunL, 0, 23455 * (1.00014 - 0.01671 * C(g))), mo = hor(ml, mb, dist); mo.y -= 1;   // 땅 위에서 본 달 (지구 중심이 아니라)
+    var light = s.clone().sub(mo).normalize(); s.y -= 1; s.normalize(); mo.normalize();
+    function lift(v) {   // 지평선 가까이에서는 공기가 빛을 꺾어 조금 높이 보인다
+      var a = Math.asin(v.y) / R; if (a > -1.5) { a += 1.02 / 60 / Math.tan((a + 10.3 / (a + 5.11)) * R); var c = Math.hypot(v.x, v.z), n = Math.cos(a * R) / c; v.set(v.x * n, Math.sin(a * R), v.z * n); } return a;
+    }
+    var sunAlt = Math.asin(s.y) / R; lift(s);
+    return { sun: s, moon: mo, sunAlt: sunAlt, moonAlt: lift(mo), light: light, north: hor(0, 90, 1), frac: (1 - light.dot(mo)) / 2, age: ((ml - sunL) % 360 + 360) % 360 };
+  }
+  function skyTime(alt) { return alt > 6 ? 'day' : alt > -6 ? 'dusk' : 'night'; }
+  function skyMs() {   // 시간을 낮·노을·밤으로 고정했으면, 그 하늘이 되는 가장 가까운 때의 해·달
+    var now = Date.now(), k, i; if (OUTSIDE.time === 'auto') return now;
+    for (i = 0; i <= 144; i++) for (k = 1; k >= -1; k -= 2) if (skyTime(skyAt(now + k * i * 600000).sunAlt) === OUTSIDE.time) return now + k * i * 600000;
+    return now;
+  }
+  var SKY_R = 1.3 * Math.PI / 180, SKY_D = 300, SKY = null;   // 실제 지름(0.5도)의 다섯 배: 달의 모양이 화면에서 보이게
+  function skyMat(uni, frag) {   // 하늘 그림(-10)과 먼 산줄기(-8) 사이에 그린다. 미리 곱한 알파로 섞는다
+    return new T.ShaderMaterial({ uniforms: uni, depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+      vertexShader: 'varying vec2 p; uniform float k; void main() { p = position.xy * k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 p;\n' + frag });
+  }
+  function skyInit() {
+    var q = new T.PlaneGeometry(2, 2); q.userData.shared = true;
+    var sm = skyMat({ k: { value: 16 }, disc: { value: new T.Color() }, glow: { value: new T.Color() }, vis: { value: 1 }, veil: { value: 0 } },
+      'uniform vec3 disc, glow; uniform float vis, veil;\nvoid main() { float r = length(p), e = mix(0.05, 0.35, veil), a = (1.0 - smoothstep(1.0 - e, 1.0 + e, r)) * vis;\n' +
+      '  float g = (0.5 * exp(-max(r - 1.0, 0.0) * 2.2) + 0.2 * exp(-r * 0.26)) * (1.0 - smoothstep(8.0, 16.0, r)) * vis;\n' +
+      '  vec3 c = disc * (0.94 + 0.06 * sqrt(max(0.0, 1.0 - r * r)));\n  gl_FragColor = vec4(c * a + glow * g * (1.0 - a), a + g * (1.0 - a)); }');
+    var mm = skyMat({ k: { value: 6 }, map: { value: null }, L: { value: new T.Vector3() }, rot: { value: new T.Vector2(1, 0) }, tint: { value: new T.Color() }, night: { value: 1 }, vis: { value: 1 }, frac: { value: 1 } },
+      'uniform sampler2D map; uniform vec3 L, tint; uniform vec2 rot; uniform float night, vis, frac;\nvoid main() { float r = length(p), a = 1.0 - smoothstep(0.97, 1.02, r);\n' +
+      '  vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r))); vec2 q = vec2(p.x * rot.x - p.y * rot.y, p.x * rot.y + p.y * rot.x) * min(1.0, 0.99 / max(r, 0.001));\n' +
+      '  float m = max(0.0, dot(n, L)), lit = min(1.0, 2.0 * m / (m + n.z + 0.001)); lit = pow(lit, 0.6);\n' +   // 달 표면은 가장자리가 어두워지지 않는다 (Lommel-Seeliger)
+      '  vec3 t = texture2D(map, q * 0.5 + 0.5).rgb;\n  vec3 c = t * tint * (lit * mix(0.5, 1.12, night) + night * 0.07 * (1.0 - frac));\n' +
+      '  float h = night * frac * (0.3 * exp(-max(r - 1.0, 0.0) * 1.6) + 0.1 * exp(-r * 0.5)) * (1.0 - smoothstep(3.0, 6.0, r)) * (1.0 - a);\n' +
+      '  gl_FragColor = vec4((c * a + vec3(0.72, 0.8, 1.0) * h) * vis, a * lit * night * vis); }');
+    new T.TextureLoader().load('library3d/sky/moon.webp?v=1', function (t) { mm.uniforms.map.value = t; if (SKY) SKY.moon.userData.ok = true; });
+    var mk = function (m) { var o = new T.Mesh(q, m); o.renderOrder = -9; o.frustumCulled = false; o.visible = false; scene.add(o); return o; };
+    SKY = { sun: mk(sm), moon: mk(mm), at: 0, now: null };
+  }
+  function skyTick(force) {   // 20초마다 자리를 다시 구하고, 매 장면 보는 사람을 따라간다 (아주 멀리 있는 것처럼)
+    if (!SKY) skyInit();
+    if (!OUT) return;
+    var t = Date.now(), c = camera.position;
+    if (force || t - SKY.at > 20000) {
+      SKY.at = t; var a = SKY.now = skyAt(skyMs()), w = OUT.weather, wet = w === 'rain' || w === 'snow', grey = w === 'cloudy';
+      var put = function (o, d, k) {
+        var al = Math.asin(d.y) * 180 / Math.PI, up = (al + 6.5 * Math.exp(-Math.max(0, al) / 9)) * Math.PI / 180, ch = Math.hypot(d.x, d.z) || 1;   // 먼 산줄기(약 7도) 위를 지평선으로 삼아, 실제로 지는 때에 산 뒤로 넘어가게
+        d = new T.Vector3(d.x / ch * Math.cos(up), Math.sin(up), d.z / ch * Math.cos(up));
+        var x = new T.Vector3(-d.z, 0, d.x).normalize(), z = d.clone().negate(), y = z.clone().cross(x); if (x.lengthSq() < 0.5) x.set(1, 0, 0);
+        o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); o.scale.setScalar(Math.tan(SKY_R) * SKY_D * k); o.userData.d = d; o.userData.b = [x, y, z];
+      };
+      var hi = Math.max(0, Math.min(1, a.sunAlt / 22)), su = SKY.sun.material.uniforms, mu = SKY.moon.material.uniforms; hi = Math.sqrt(hi);
+      put(SKY.sun, a.sun, su.k.value); SKY.sun.visible = !wet && a.sunAlt > -5;
+      su.disc.value.setRGB(1, 0.8 + 0.2 * hi, 0.42 + 0.56 * hi); su.glow.value.setRGB(1, 0.58 + 0.41 * hi, 0.26 + 0.7 * hi); su.vis.value = grey ? 0.42 : 1; su.veil.value = grey ? 1 : 0;
+      put(SKY.moon, a.moon, mu.k.value); SKY.moon.userData.show = !wet && a.moonAlt > -2 && a.frac > 0.004;
+      var b = SKY.moon.userData.b, lo = Math.max(0, Math.min(1, a.moonAlt / 15));
+      mu.L.value.set(a.light.dot(b[0]), a.light.dot(b[1]), a.light.dot(b[2])).normalize();
+      var nx = a.north.dot(b[0]), ny = a.north.dot(b[1]), nl = Math.hypot(nx, ny) || 1; mu.rot.value.set(ny / nl, nx / nl);   // 달의 북쪽 (황도의 북극과 1.5도 차이)
+      mu.night.value = Math.max(0, Math.min(1, (4 - a.sunAlt) / 12)); mu.vis.value = grey ? 0.4 : 1; mu.frac.value = a.frac;
+      mu.tint.value.setRGB(1, 0.78 + 0.2 * lo, 0.55 + 0.39 * lo);
+    }
+    SKY.moon.visible = !!(SKY.moon.userData.show && SKY.moon.userData.ok);
+    [SKY.sun, SKY.moon].forEach(function (o) { if (o.visible) o.position.copy(o.userData.d).multiplyScalar(SKY_D).add(c); });
+  }
+  function skyText() {   // 설정 창에 알려 준다: 지금 해·달이 어디 있는지
+    var a = skyAt(skyMs()), at = function (v, alt) { return alt < 0 ? '지평선 아래' : ['남', '남서', '서', '북서', '북', '북동', '동', '남동'][Math.round(Math.atan2(-v.x, v.z) / Math.PI * 4 + 8) % 8] + '쪽 ' + Math.round(alt) + '°'; };
+    var ph = ['삭', '초승달', '상현달', '차는 달', '보름달', '기우는 달', '하현달', '그믐달'][Math.round(a.age / 45) % 8];
+    return '해: ' + at(a.sun, a.sunAlt) + ' · 달: ' + at(a.moon, a.moonAlt) + ' (' + ph + ' ' + Math.round(a.frac * 100) + '%)';
+  }
   var panoCache = {};
   function makePano(o) {   // 먼 경치 그림 (상태별로 한 번만 그려 둔다)
     var key = o.time + o.season + o.weather;
     if (panoCache[key]) return panoCache[key];
     var night = o.time === 'night', dusk = o.time === 'dusk', grey = o.weather !== 'clear', winter = o.season === 'winter';
+    var r = rnd(23), hz = 1024 * 0.7;
     var t = canvasTex(4096, 1024, function (g, w, h) {
-      var r = rnd(23), hz = h * 0.7;
       var sky = g.createLinearGradient(0, 0, 0, hz);
       if (night) { sky.addColorStop(0, grey ? '#121722' : '#0b1430'); sky.addColorStop(0.6, grey ? '#1d2330' : '#1a2a52'); sky.addColorStop(1, grey ? '#2a303c' : '#34466e'); }
       else if (dusk) { sky.addColorStop(0, grey ? '#5c5a66' : '#3d4f86'); sky.addColorStop(0.5, grey ? '#8a7d7c' : '#d9877a'); sky.addColorStop(1, grey ? '#b19a88' : '#f4c27c'); }
       else if (grey) { sky.addColorStop(0, o.weather === 'cloudy' ? '#9aa5b0' : '#7f8994'); sky.addColorStop(1, '#c9cfd4'); }
       else { sky.addColorStop(0, '#7fb2e3'); sky.addColorStop(0.55, '#b9d7f0'); sky.addColorStop(1, '#eef4f6'); }
       g.fillStyle = sky; g.fillRect(0, 0, w, hz);
-      if (night && !grey) {   // 별·달
+      if (night && !grey) {   // 별 (해와 달은 실제 자리에 따로 띄운다 - skyBodies)
         for (var s = 0; s < 700; s++) { g.fillStyle = 'rgba(255,255,255,' + (0.3 + r() * 0.7) + ')'; var sz = r() < 0.08 ? 2.4 : 1.3; g.fillRect(r() * w, r() * hz * 0.85, sz, sz); }
-        var mx = w * 0.62, my = hz * 0.28, mg = g.createRadialGradient(mx, my, 10, mx, my, 160);
-        mg.addColorStop(0, 'rgba(220,230,255,0.45)'); mg.addColorStop(1, 'rgba(220,230,255,0)');
-        g.fillStyle = mg; g.fillRect(mx - 160, my - 160, 320, 320);
-        g.fillStyle = '#f4f1e2'; g.beginPath(); g.arc(mx, my, 26, 0, Math.PI * 2); g.fill();
-      } else if (!night && !grey) {   // 해 (노을이면 지평선 가까이 크게)
-        var sx = w * 0.32, sy = dusk ? hz * 0.82 : hz * 0.35, rad = dusk ? 420 : 260, glow = g.createRadialGradient(sx, sy, 4, sx, sy, rad);
-        glow.addColorStop(0, dusk ? 'rgba(255,214,150,1)' : 'rgba(255,250,232,0.95)'); glow.addColorStop(1, 'rgba(255,214,150,0)');
-        g.fillStyle = glow; g.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
       }
       var cc0 = night ? '70,78,98' : dusk ? '255,200,180' : grey ? (o.weather === 'cloudy' ? '222,226,232' : '170,176,184') : '255,255,255';
       var puff = document.createElement('canvas'); puff.width = puff.height = 64;   // 가장자리가 풀어지는 구름 조각
@@ -975,6 +1049,9 @@
         }
       }
       g.globalAlpha = 1;
+    });
+    var land = canvasTex(4096, 512, function (g, w) {   // 아래 절반: 바탕이 비어 있어 해·달이 산과 도시 뒤로 진다
+      var h = 1024; g.clearRect(0, 0, w, 512); g.translate(0, -512);
       function ridge(base, amp, col, foot, cap) {   // 먼 산줄기: 한 바퀴에 꼭 맞는 물결을 겹쳐 양 끝이 이어진다. 아래로 갈수록 안개에 묻힌다
         var wv = [], pts = [], x, k; for (k = 0; k < 46; k++) { var fq = Math.round(4 * Math.pow(1.13, k)) + k; wv.push([fq, r() * 6.283, Math.pow(fq / 4, -0.92)]); }
         for (x = 0; x <= w; x += 3) { var y = 0; for (k = 0; k < 46; k++) y += (k % 3 ? Math.sin(x / w * 6.2832 * wv[k][0] + wv[k][1]) : 1 - 2 * Math.abs(Math.sin(x / w * 3.1416 * wv[k][0] + wv[k][1]))) * wv[k][2]; pts.push([x, base - y * amp]); }
@@ -1007,9 +1084,8 @@
       ground.addColorStop(0, shade(gc)); ground.addColorStop(1, shade(gc, dim * 0.88));
       g.fillStyle = ground; g.fillRect(0, hz, w, h - hz);
     });
-    t.wrapS = T.RepeatWrapping;
-    panoCache[key] = t;
-    return t;
+    t.wrapS = land.wrapS = T.RepeatWrapping;
+    return (panoCache[key] = { sky: t, land: land });
   }
   // 비·눈 입자 (건물 바깥 양옆에만, 층마다 새로 만든다)
   var weatherFx = null;
@@ -1059,10 +1135,10 @@
     var o = resolveOutside();
     if (OUT && OUT.time === o.time && OUT.season === o.season && OUT.weather === o.weather && !applyOutside.force) return;
     applyOutside.force = false;
-    OUT = o;
+    OUT = o; skyTick(true);
     var night = o.time === 'night', dusk = o.time === 'dusk', grey = o.weather !== 'clear', winter = o.season === 'winter';
     M.skyTop.color.copy(lin(o.time === 'night' ? (o.weather !== 'clear' ? 0x121722 : 0x0b1430) : o.time === 'dusk' ? (o.weather !== 'clear' ? 0x5c5a66 : 0x3d4f86) : o.weather === 'clear' ? 0x7fb2e3 : o.weather === 'cloudy' ? 0x9aa5b0 : 0x7f8994));
-    M.pano.map = makePano(o); M.pano.needsUpdate = true;
+    var pn = makePano(o); M.pano.map = pn.sky; M.land.map = pn.land; M.pano.needsUpdate = M.land.needsUpdate = true;
     // 바깥 물체는 실내 조명을 같이 받으므로 시간·날씨만큼 색을 어둡게 한다 (밤에는 켜진 창·가로등만 밝게)
     var f = night ? 0.13 : dusk ? 0.7 : grey ? 0.8 : 1;
     function tint(m, hex) { m.color.setHex(hex).multiplyScalar(f); }
@@ -1111,10 +1187,10 @@
     }
   }
   setInterval(function () { applyOutside(); }, 60000);   // 자동(시간·계절·날씨)이면 1분마다 확인
-  function cityWeatherText() { return CITY_W && CITY_W.city ? CITY_W.city + ' 지금: ' + (CITY_W.weather ? CITY_W.text + (CITY_W.temp != null ? ' ' + CITY_W.temp + '°C' : '') : (CITY_W.text || '날씨를 받지 못했습니다') + ' (날마다 바뀌는 날씨로 대신)') : ''; }
+  function cityWeatherText() { return (CITY_W && CITY_W.city ? CITY_W.city + ' 지금: ' + (CITY_W.weather ? CITY_W.text + (CITY_W.temp != null ? ' ' + CITY_W.temp + '°C' : '') : (CITY_W.text || '날씨를 받지 못했습니다') + ' (날마다 바뀌는 날씨로 대신)') : '') + ' · ' + skyText(); }
   function loadCityWeather(show) {   // 기준 도시의 실제 날씨 (자동 날씨에 쓴다)
     return api('api/lib3d/weather').then(function (d) {
-      CITY_W = d; applyOutside();
+      CITY_W = d; applyOutside(); if (OUT) skyTick(true);
       if (show && el('l3d-out-msg')) el('l3d-out-msg').textContent = cityWeatherText();
     }).catch(function () { /* 못 받으면 날마다 바뀌는 날씨 */ });
   }
@@ -1486,6 +1562,7 @@
     var pR = sceneR(back, front), pH = 110 * pR / SCENE_R, pano = new T.Mesh(new T.CylinderGeometry(pR, pR, pH, 64, 1, true), M.pano);
     add(pano, 0, EYE - pH * 0.3 + pH / 2, cz);   // 그림의 지평선(아래에서 30%)을 눈높이에 맞춘다
     pano.rotation.y = floorIdx * 1.3; pano.renderOrder = -10;
+    var land = new T.Mesh(new T.CylinderGeometry(pR, pR, pH / 2, 64, 1, true), M.land); land.rotation.y = pano.rotation.y; land.renderOrder = -8; add(land, 0, EYE - pH * 0.3 + pH / 4, cz);
     var lid = new T.Mesh(new T.CircleGeometry(pR, 64), M.skyTop); lid.rotation.x = Math.PI / 2; lid.renderOrder = -11; add(lid, 0, EYE - pH * 0.3 + pH - 0.05, cz);
     var LP = loopOf(w, back, front), len = LP.z1 - LP.z0 + 8, lcz = (LP.z0 + LP.z1) / 2;   // 길은 순환 도로 끝까지만
     var r2 = rnd(977 + floorIdx), Lp = [], Lm = [], La = [], LEAFC = [[], [], [], []];   // 건물 장식(난간 돌·어두운 쇠·밝은 설비) - 한꺼번에 그린다
@@ -7457,6 +7534,7 @@
       if (pointer) pointer.mesh.position.y = pointer.y + Math.abs(Math.sin(now / 300)) * 0.12; }
     acc += dt;
     if (acc > 0.3) { acc = 0; loadNear(); where(); sitBtn(); if (now - posSavedAt > 2000) { posSavedAt = now; savePos(); } }
+    skyTick();
     if (!reading) renderer.render(scene, camera);
     placeBubble();
     requestAnimationFrame(frame);
