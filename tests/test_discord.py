@@ -155,7 +155,7 @@ class DiscordTest(unittest.TestCase):
         lib3d_ai.city_weather()
         self.assertEqual(len(asked), n)                                       # 15분 동안은 다시 묻지 않는다
         self.assertIn("부산", lib3d_ai._tool_weather({}))                     # AI 날씨 도구도 기준 도시로
-        self.assertEqual([lib3d_ai._sky(c) for c in (0, 3, 61, 73)], ["clear", "cloudy", "rain", "snow"])
+        self.assertEqual([lib3d_ai._sky(c) for c in (0, 2, 3, 61, 73)], ["clear", "clear", "cloudy", "rain", "snow"])
         self.assertEqual(lib3d_ai.city_weather("없는곳")["weather"], "")
         lib3d.save_outside({"weather": "clear"})
         self.assertEqual(lib3d.weather_city(), "광주")

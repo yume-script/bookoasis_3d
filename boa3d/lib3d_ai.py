@@ -664,7 +664,7 @@ def _sky(code):
         return "snow"
     if code in (51, 53, 55, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99):
         return "rain"
-    return "cloudy" if code in (2, 3, 45, 48) else "clear"
+    return "cloudy" if code in (3, 45, 48) else "clear"   # 2(구름 조금)는 맑은 하늘
 
 
 def city_weather(city=None):
