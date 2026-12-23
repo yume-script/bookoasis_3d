@@ -119,6 +119,9 @@ class ServerTest(unittest.TestCase):
         code, page = c.req("/library3d")
         self.assertEqual(code, 200)
         self.assertIn(b"library3d/app.js", page)
+        for name in ("mountain.bin", "spring.webp", "summer.webp", "autumn.webp", "winter.webp"):   # 바깥의 먼 산
+            code, raw = c.req("/library3d/mountain/" + name)
+            self.assertTrue(code == 200 and len(raw) > 50000, name)
         # 아무도 없어 쉬던 백그라운드 작업은 화면의 위치 소식으로 깨어난다
         t = threading.Thread(target=lib3d_presence.rest, args=(0.05, 30), daemon=True)
         t.start()
