@@ -961,13 +961,21 @@
       var a = Math.asin(v.y) / R; if (a > -1.5) { a += 1.02 / 60 / Math.tan((a + 10.3 / (a + 5.11)) * R); var c = Math.hypot(v.x, v.z), n = Math.cos(a * R) / c; v.set(v.x * n, Math.sin(a * R), v.z * n); } return a;
     }
     var sunAlt = Math.asin(s.y) / R; lift(s);
-    return { sun: s, moon: mo, sunAlt: sunAlt, moonAlt: lift(mo), light: light, north: hor(0, 90, 1), frac: (1 - light.dot(mo)) / 2, age: ((ml - sunL) % 360 + 360) % 360 };
+    return { d: d, st: st, lat: lat, sun: s, moon: mo, sunAlt: sunAlt, moonAlt: lift(mo), light: light, north: hor(0, 90, 1), frac: (1 - light.dot(mo)) / 2, age: ((ml - sunL) % 360 + 360) % 360 };
   }
   function skyTime(alt) { return alt > 6 ? 'day' : alt > -6 ? 'dusk' : 'night'; }
   function skyMs() {   // 시간을 낮·노을·밤으로 고정했으면, 그 하늘이 되는 가장 가까운 때의 해·달
     var now = Date.now(), k, i; if (OUTSIDE.time === 'auto') return now;
     for (i = 0; i <= 144; i++) for (k = 1; k >= -1; k -= 2) if (skyTime(skyAt(now + k * i * 600000).sunAlt) === OUTSIDE.time) return now + k * i * 600000;
     return now;
+  }
+  function skyLift(d) {   // 먼 산줄기(약 7도) 위를 지평선으로 삼아, 실제로 지는 때에 산 뒤로 넘어가게 (별도 셰이더에서 똑같이 올린다)
+    var al = Math.asin(Math.max(-1, Math.min(1, d.y))) * 180 / Math.PI, up = (al + 6.5 * Math.exp(-Math.max(0, al) / 9)) * Math.PI / 180, ch = Math.hypot(d.x, d.z) || 1;
+    return new T.Vector3(d.x / ch * Math.cos(up), Math.sin(up), d.z / ch * Math.cos(up));
+  }
+  function skyDrop(d) {   // skyLift를 되돌린다 (누른 곳의 진짜 방향)
+    var t = Math.asin(d.y) * 180 / Math.PI, a = -90, b = 90; for (var i = 0; i < 30; i++) { var m = (a + b) / 2; if (m + 6.5 * Math.exp(-Math.max(0, m) / 9) < t) a = m; else b = m; }
+    var r = a * Math.PI / 180, ch = Math.hypot(d.x, d.z) || 1; return new T.Vector3(d.x / ch * Math.cos(r), Math.sin(r), d.z / ch * Math.cos(r));
   }
   var SKY_R = 1.3 * Math.PI / 180, SKY_D = 300, SKY = null;   // 실제 지름(0.5도)의 다섯 배: 달의 모양이 화면에서 보이게
   function skyMat(uni, frag) {   // 하늘 그림(-10)과 먼 산줄기(-8) 사이에 그린다. 미리 곱한 알파로 섞는다
@@ -998,8 +1006,7 @@
     if (force || t - SKY.at > 20000) {
       SKY.at = t; var a = SKY.now = skyAt(skyMs()), w = OUT.weather, wet = w === 'rain' || w === 'snow', grey = w === 'cloudy';
       var put = function (o, d, k) {
-        var al = Math.asin(d.y) * 180 / Math.PI, up = (al + 6.5 * Math.exp(-Math.max(0, al) / 9)) * Math.PI / 180, ch = Math.hypot(d.x, d.z) || 1;   // 먼 산줄기(약 7도) 위를 지평선으로 삼아, 실제로 지는 때에 산 뒤로 넘어가게
-        d = new T.Vector3(d.x / ch * Math.cos(up), Math.sin(up), d.z / ch * Math.cos(up));
+        d = skyLift(d);
         var x = new T.Vector3(-d.z, 0, d.x).normalize(), z = d.clone().negate(), y = z.clone().cross(x); if (x.lengthSq() < 0.5) x.set(1, 0, 0);
         o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z)); o.scale.setScalar(Math.tan(SKY_R) * SKY_D * k); o.userData.d = d; o.userData.b = [x, y, z];
       };
@@ -1012,10 +1019,164 @@
       var nx = a.north.dot(b[0]), ny = a.north.dot(b[1]), nl = Math.hypot(nx, ny) || 1; mu.rot.value.set(ny / nl, nx / nl);   // 달의 북쪽 (황도의 북극과 1.5도 차이)
       mu.night.value = Math.max(0, Math.min(1, (4 - a.sunAlt) / 12)); mu.vis.value = grey ? 0.4 : 1; mu.frac.value = a.frac;
       mu.tint.value.setRGB(1, 0.78 + 0.2 * lo, 0.55 + 0.39 * lo);
-      shSky(a);
+      shSky(a); starSky(a);
     }
+    starTick();
     SKY.moon.visible = !!(SKY.moon.userData.show && SKY.moon.userData.ok);
     [SKY.sun, SKY.moon].forEach(function (o) { if (o.visible) o.position.copy(o.userData.d).multiplyScalar(SKY_D).add(c); });
+  }
+  // ── 별·행성·별자리: 실제 별 목록(6등급까지 5,044개)을 지금 이 도시의 하늘에 맞춰 돌린다 (tools/build_stars.py) ──
+  var STAR = { sel: -1, all: false, lim: -9, labels: [] };
+  function starVec(ra, dec) { ra *= Math.PI / 180; dec *= Math.PI / 180; return new T.Vector3(Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)); }
+  var PLANETS = [   // JPL 근사 궤도 요소 (J2000, 100년당 변화): 이름, a, e, i, L, 근일점, 승교점, 밝기, 색지수
+    ['수성', 0.38709927, 0.20563593, 7.00497902, 252.2503235, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081, function (r, i) { return -0.42 + 0.038 * i - 0.000273 * i * i + 2e-6 * i * i * i; }, 9],
+    ['금성', 0.72333566, 0.00677672, 3.39467605, 181.9790995, 58517.81538729, 131.60246718, 0.00268329, 76.67984255, -0.27769418, function (r, i) { return -4.4 + 0.0009 * i + 0.000239 * i * i - 6.5e-7 * i * i * i; }, 6],
+    ['화성', 1.52371034, 0.0933941, 1.84969142, -4.55343205, 19140.30268499, -23.94362959, 0.44441088, 49.55953891, -0.29257343, function (r, i) { return -1.52 + 0.016 * i; }, 16],
+    ['목성', 5.202887, 0.04838624, 1.30439695, 34.39644051, 3034.74612775, 14.72847983, 0.21252668, 100.47390909, 0.20469106, function (r, i) { return -9.4 + 0.005 * i; }, 8],
+    ['토성', 9.53667594, 0.05386179, 2.48599187, 49.95424423, 1222.49362201, 92.59887831, -0.41897216, 113.66242448, -0.28867794, function (r, i) { return -9.1 + 0.044 * i; }, 10]
+  ], EARTH = ['지구', 1.00000261, 0.01671123, 0, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0, 0];
+  function planetAt(q, c) {   // 해를 중심으로 한 황도 좌표 (c: J2000부터 100년 단위)
+    var R = Math.PI / 180, w = q[6] + q[7] * c, o = q[8] + q[9] * c, M = ((q[4] + q[5] * c - w) % 360) * R, E = M, e = q[2]; for (var k = 0; k < 8; k++) E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    var x = q[1] * (Math.cos(E) - e), y = q[1] * Math.sqrt(1 - e * e) * Math.sin(E), p = (w - o) * R, i = q[3] * R; o *= R;
+    var u = x * Math.cos(p) - y * Math.sin(p), v = x * Math.sin(p) + y * Math.cos(p);
+    return new T.Vector3(u * Math.cos(o) - v * Math.sin(o) * Math.cos(i), u * Math.sin(o) + v * Math.cos(o) * Math.cos(i), v * Math.sin(i));
+  }
+  function planetsAt(d) {
+    var c = d / 36525, e = 23.43928 * Math.PI / 180, E = planetAt(EARTH, c);
+    return PLANETS.map(function (q) {
+      var P = planetAt(q, c), g = P.clone().sub(E), r = P.length(), D = g.length(), i = Math.acos(Math.max(-1, Math.min(1, (r * r + D * D - E.lengthSq()) / (2 * r * D)))) * 180 / Math.PI;
+      g.set(g.x, g.y * Math.cos(e) - g.z * Math.sin(e), g.y * Math.sin(e) + g.z * Math.cos(e)).normalize();
+      return { name: q[0], v: g, mag: q[10](r, i) + 5 * Math.log(r * D) / Math.LN10, bv: q[11] };
+    });
+  }
+  function starFrame(a) {   // 2000년 적도 좌표 → 지금 이 도시에서 본 방향 (세차 포함)
+    var c = a.d / 36525, k = Math.PI / 180, z = 0.6406 * c * k, th = 0.5567 * c * k, S = Math.sin(a.st), C = Math.cos(a.st), s = Math.sin(a.lat), l = Math.cos(a.lat);
+    var m = new T.Matrix4().set(-S, C, 0, 0, C * l, S * l, s, 0, C * s, S * s, -l, 0, 0, 0, 0, 1);
+    return m.multiply(new T.Matrix4().makeRotationZ(z)).multiply(new T.Matrix4().makeRotationY(-th)).multiply(new T.Matrix4().makeRotationZ(z));
+  }
+  var STAR_GLSL = 'uniform mat4 E; vec3 sky(vec3 p) { vec3 d = normalize((E * vec4(p, 0.0)).xyz); float a = degrees(asin(clamp(d.y, -1.0, 1.0))); float u = radians(a + 6.5 * exp(-max(a, 0.0) / 9.0)); return vec3(d.xz / max(length(d.xz), 0.0001) * cos(u), sin(u)).xzy; }\n' +
+    'vec4 place(vec3 d) { return projectionMatrix * vec4(mat3(viewMatrix) * d * 300.0, 1.0); }\n';
+  function starLoad() {
+    STAR.loading = true;
+    fetch('library3d/sky/stars.json?v=1').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (D) {
+      var n = D.s.length / 4, N = n + PLANETS.length, pos = new Float32Array(N * 3), mg = new Float32Array(N), col = new Float32Array(N * 3), i, v;
+      STAR.D = D; STAR.n = n; STAR.v = [];
+      function tint(i, bv) {   // 색지수 → 별빛 색 (푸른 별 … 붉은 별)
+        var t = Math.max(0, Math.min(1, (bv / 10 + 0.3) / 2)), A = t < 0.35 ? [0.66, 0.77, 1] : [1, 0.97, 0.92], B = t < 0.35 ? [1, 0.97, 0.92] : [1, 0.62, 0.36], k = t < 0.35 ? t / 0.35 : (t - 0.35) / 0.65;
+        for (var j = 0; j < 3; j++) col[i * 3 + j] = A[j] + (B[j] - A[j]) * k;
+      }
+      for (i = 0; i < n; i++) { v = starVec(D.s[i * 4] / 100, D.s[i * 4 + 1] / 100); STAR.v.push(v); v.toArray(pos, i * 3); mg[i] = D.s[i * 4 + 2] / 10; tint(i, D.s[i * 4 + 3]); }
+      PLANETS.forEach(function (q, k) { tint(n + k, q[11]); });
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('mag', new T.BufferAttribute(mg, 1)); g.setAttribute('col', new T.BufferAttribute(col, 3));
+      var add1 = { depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor };
+      STAR.u = { E: { value: new T.Matrix4() }, lim: { value: -9 }, px: { value: 1 }, t: { value: 0 }, pl: { value: n }, sel: { value: -1 }, all: { value: 0 } };
+      STAR.pts = new T.Points(g, new T.ShaderMaterial(Object.assign({ uniforms: STAR.u, vertexShader: STAR_GLSL + 'attribute float mag; attribute vec3 col; uniform float lim, px, t; varying vec3 c; varying float big;\n' +
+        'void main() { vec3 d = sky(position); gl_Position = place(d); float b = clamp((lim - mag) * 0.6, 0.0, 1.0), s = 1.4 + 6.4 * pow(clamp((5.2 - mag) / 6.7, 0.0, 1.0), 1.35);\n' +
+        '  float h = fract(sin(dot(position.xy, vec2(12.9898, 78.233))) * 43758.5453), tw = 1.0 - (0.1 + 0.3 * exp(-max(d.y, 0.0) * 5.0)) * (0.5 + 0.5 * sin(t * (3.0 + h * 5.0) + h * 40.0));\n' +   // 낮은 별일수록 더 반짝인다
+        '  if (mag < -90.0 || b <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); big = s * px; gl_PointSize = max(1.5, big * 1.9); c = col * b * tw * clamp(1.25 - mag * 0.2, 0.16, 1.0); }',
+        fragmentShader: 'varying vec3 c; varying float big; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, a = big < 1.6 ? 1.0 - r * 0.4 : (1.0 - smoothstep(0.35, 0.6, r)) + 0.35 * pow(max(0.0, 1.0 - r), 2.0); gl_FragColor = vec4(c * min(a, 1.0), 1.0); }' }, add1)));
+      // 별자리 선: 별과 별 사이의 가는 띠 (양 끝은 별에서 조금 띄운다)
+      var P = [], K = []; STAR.seg = [];
+      D.c.forEach(function (q, k) {
+        q[4].forEach(function (ln) { for (var j = 0; j + 3 < ln.length; j += 2) {
+          var a = starVec(ln[j] / 100, ln[j + 1] / 100), b = starVec(ln[j + 2] / 100, ln[j + 3] / 100), w = a.angleTo(b), side = a.clone().cross(b).normalize().multiplyScalar(0.0011), f = Math.min(0.2, 0.009 / w), m = Math.max(1, Math.ceil(w / 0.09));
+          STAR.seg.push([k, a, b, w]);
+          var at = function (t) { t = f + (1 - 2 * f) * t; return a.clone().multiplyScalar(1 - t).addScaledVector(b, t).normalize(); };
+          for (var e = 0; e < m; e++) { var p = at(e / m), r = at((e + 1) / m); [[p, 1], [p, -1], [r, 1], [r, 1], [p, -1], [r, -1]].forEach(function (x) { var o = x[0].clone().addScaledVector(side, x[1]); P.push(o.x, o.y, o.z); K.push(k); }); }
+        } });
+      });
+      var lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); lg.setAttribute('k', new T.Float32BufferAttribute(K, 1));
+      STAR.lines = new T.Mesh(lg, new T.ShaderMaterial(Object.assign({ uniforms: STAR.u, side: T.DoubleSide, vertexShader: STAR_GLSL + 'attribute float k; uniform float sel, all; varying float a; void main() { gl_Position = place(sky(position)); a = abs(k - sel) < 0.5 ? 0.85 : all * 0.3; if (a <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }',
+        fragmentShader: 'varying float a; void main() { gl_FragColor = vec4(vec3(0.5, 0.72, 1.0) * a, 1.0); }' }, add1)));
+      [STAR.pts, STAR.lines].forEach(function (o, i) { o.frustumCulled = false; o.renderOrder = -9.6 + i * 0.1; o.visible = false; scene.add(o); });
+      STAR.mid = D.c.map(function (q, k) { var m = new T.Vector3(); STAR.seg.forEach(function (x) { if (x[0] === k) m.addScaledVector(x[1], x[3]).addScaledVector(x[2], x[3]); }); return m.normalize(); });
+      if (SKY && SKY.now) starSky(SKY.now);
+    }).catch(function (e) { console.warn('3D 서재 별:', e.message); });
+  }
+  function starSky(a) {   // skyTick이 자리를 새로 구할 때마다: 하늘을 돌리고, 어두운 만큼 희미한 별까지 보인다
+    var h = -a.sunAlt; STAR.now = a;
+    STAR.lim = OUT.weather !== 'clear' ? -9 : h < 2 ? -9 : h < 6 ? -4.5 + (h - 2) * 1.3 : h < 16 ? 0.7 + (h - 6) * 0.65 : 7.2;
+    if (!STAR.D) { if (!STAR.loading && STAR.lim > -9) starLoad(); return; }
+    STAR.E = starFrame(a); STAR.u.E.value.copy(STAR.E); STAR.u.lim.value = STAR.lim;
+    STAR.planets = planetsAt(a.d); var g = STAR.pts.geometry;
+    STAR.planets.forEach(function (p, i) { p.v.toArray(g.attributes.position.array, (STAR.n + i) * 3); g.attributes.mag.array[STAR.n + i] = p.mag; });
+    g.attributes.position.needsUpdate = g.attributes.mag.needsUpdate = true;
+    if (STAR.lim <= 0) { STAR.sel = -1; }
+    starLabels();
+    if (STAR.lim > 3 && !STAR.told && layout && cur === 0 && camera.position.z > layout.front + 1) { STAR.told = true; flashHelp('밤하늘을 누르면 별자리를 알려 드려요'); }
+  }
+  function starTick() {
+    if (!STAR.pts) return;
+    var on = STAR.lim > -5; STAR.pts.visible = on; STAR.lines.visible = on && STAR.lim > 0 && (STAR.sel >= 0 || STAR.all);
+    if (!on) return;
+    STAR.u.t.value = (performance.now() / 1000) % 1000; STAR.u.px.value = Math.max(0.8, renderer.domElement.height / 800);
+    STAR.labels.forEach(function (o) { o.position.copy(o.userData.d).multiplyScalar(500).add(camera.position); });
+  }
+  function starDir(v) { return v.clone().applyMatrix4(STAR.E).normalize(); }   // 진짜 방향 (땅 올림 없이)
+  function starLabel(text, v, size, color, dy) {
+    var t = STAR.tex || (STAR.tex = {}), k = text + color, d = starDir(v); if (d.y < 0.01) return;
+    if (!t[k]) t[k] = textTex([text], 512, 96, 'rgba(0,0,0,0)', color, 60);
+    var o = new T.Sprite(new T.SpriteMaterial({ map: t[k], transparent: true, depthWrite: false, fog: false, toneMapped: false })); o.scale.set(size * 512 / 96, size, 1);
+    d = skyLift(d); d.y += dy || 0; o.userData.d = d.normalize(); STAR.labels.push(o); scene.add(o);
+  }
+  function starLabels() {   // 고른 별자리의 이름과 밝은 별 이름 (모두 보기면 다른 별자리 이름도)
+    STAR.labels.forEach(function (o) { scene.remove(o); o.material.dispose(); }); STAR.labels = [];
+    if (!STAR.D || !STAR.E || STAR.lim <= 0) return;
+    STAR.u.sel.value = STAR.sel; STAR.u.all.value = STAR.all ? 1 : 0;
+    STAR.D.c.forEach(function (q, k) {
+      if (k === STAR.sel) {   // 이름은 별자리 위쪽에, 별 이름은 서로 겹치지 않는 것만
+        var hi = 0, m = starDir(STAR.mid[k]), put = []; STAR.seg.forEach(function (x) { if (x[0] === k) hi = Math.max(hi, starDir(x[1]).y, starDir(x[2]).y); });
+        starLabel(q[0], STAR.mid[k], 26, '#bfe0ff', hi < 0.9 ? skyLift(new T.Vector3(m.x, hi, m.z).normalize()).y - skyLift(m).y + 0.06 : 0.12);
+        q[3].forEach(function (i) { if (put.some(function (o) { return o.angleTo(STAR.v[i]) < 0.07; })) return; put.push(STAR.v[i]); starLabel(STAR.D.n[i], STAR.v[i], 15, '#ffe9b8', -0.035); });
+      }
+      else if (STAR.all) starLabel(q[0], STAR.mid[k], 16, '#7fa6d0');
+    });
+    if (STAR.all) STAR.planets.forEach(function (p) { if (p.mag < STAR.lim) starLabel(p.name, p.v, 14, '#ffd0a0', -0.03); });
+    starTick();
+  }
+  function skyWhere(d) {
+    var az = ['남', '남서', '서', '북서', '북', '북동', '동', '남동'][Math.round(Math.atan2(-d.x, d.z) / Math.PI * 4 + 8) % 8], al = Math.asin(d.y) * 180 / Math.PI;
+    return al < 0 ? '지평선 아래' : al > 75 ? '머리 바로 위' : az + '쪽 하늘 ' + Math.round(al) + '° 높이';
+  }
+  var SKY_BACK = [], PROBE = null;
+  function skyOpen(cx, cy) {   // 누른 점이 정말 하늘인가 (벽·산·나무에 가리지 않았나): 하늘만 자홍색으로 칠해 한 점을 그려 본다
+    if (!SKY_BACK.length) return false;
+    if (!PROBE) { PROBE = { rt: new T.WebGLRenderTarget(1, 1), px: new Uint8Array(4), m: new T.MeshBasicMaterial({ color: 0xff00ff, side: T.DoubleSide, fog: false, toneMapped: false, depthWrite: false }) }; PROBE.rt.texture.encoding = renderer.outputEncoding; }
+    var q = renderer.domElement.getBoundingClientRect(), hide = [SKY.sun, SKY.moon, STAR.pts, STAR.lines, SH.mesh].concat(STAR.labels).filter(Boolean), vis = hide.map(function (o) { return o.visible; }), was = SKY_BACK.map(function (o) { return o.material; }), au = renderer.shadowMap.autoUpdate;
+    hide.forEach(function (o) { o.visible = false; }); SKY_BACK.forEach(function (o) { o.material = PROBE.m; }); renderer.shadowMap.autoUpdate = false;
+    try { camera.setViewOffset(q.width, q.height, cx - q.left, cy - q.top, 1, 1); renderer.setRenderTarget(PROBE.rt); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(PROBE.rt, 0, 0, 1, 1, PROBE.px); }
+    finally { renderer.setRenderTarget(null); camera.clearViewOffset(); renderer.shadowMap.autoUpdate = au; hide.forEach(function (o, i) { o.visible = vis[i]; }); SKY_BACK.forEach(function (o, i) { o.material = was[i]; }); }
+    return PROBE.px[0] > 150 && PROBE.px[1] < 100 && PROBE.px[2] > 150;
+  }
+  function skyFind(dir) {   // 바라본 방향(화면 기준)에 있는 해·달·행성·별자리
+    var a = SKY.now, deg = 180 / Math.PI, near = function (o) { return o.visible && o.userData.d ? dir.angleTo(o.userData.d) * deg : 99; };
+    if (near(SKY.moon) < 2.2) return { title: '달', sub: ['삭', '초승달', '상현달', '차오르는 달', '보름달', '기우는 달', '하현달', '그믐달'][Math.round(a.age / 45) % 8] + ' · 밝은 면 ' + Math.round(a.frac * 100) + '%', text: skyWhere(a.moon) };
+    if (near(SKY.sun) < 2.5) return { title: '해', sub: skyWhere(a.sun), text: '' };
+    if (STAR.lim <= 0 || !STAR.E) return null;
+    var v = skyDrop(dir).applyMatrix4(STAR.E.clone().invert()).normalize(), best = null, i;
+    STAR.planets.forEach(function (p) { var w = p.v.angleTo(v) * deg; if (w < 1.8 && p.mag < STAR.lim && (!best || w < best.w)) best = { w: w, p: p }; });
+    var con = { w: 99, k: -1 }, star = { w: 1.6, i: -1 };
+    STAR.seg.forEach(function (x) {   // 선까지의 각거리
+      var t = Math.max(0, Math.min(1, v.clone().sub(x[1]).dot(x[2].clone().sub(x[1])) / Math.max(1e-9, x[1].distanceToSquared(x[2])))), w = x[1].clone().lerp(x[2], t).angleTo(v) * deg;
+      if (w < con.w) con = { w: w, k: x[0] };
+    });
+    for (i in STAR.D.n) { var w = STAR.v[i].angleTo(v) * deg; if (w < star.w) star = { w: w, i: +i }; }
+    if (con.w > 12) con.k = -1;
+    var c = con.k >= 0 ? STAR.D.c[con.k] : null;
+    if (best) return { con: con.k, title: best.p.name, sub: '행성 · ' + best.p.mag.toFixed(1) + '등급 · ' + skyWhere(starDir(best.p.v)), text: c ? '지금 ' + c[0] + ' 쪽에 있습니다.' : '' };
+    if (!c) return null;
+    return { con: con.k, title: c[0], sub: c[1] + ' · ' + skyWhere(starDir(STAR.mid[con.k])),
+      text: c[2] + (c[3].length ? '\n밝은 별: ' + c[3].map(function (i) { return STAR.D.n[i]; }).join(', ') : '') + (star.i >= 0 ? '\n누른 별: ' + STAR.D.n[star.i] + ' (' + (STAR.D.s[star.i * 4 + 2] / 10).toFixed(1) + '등급)' : '') };
+  }
+  function skyPick(dir, cx, cy) {
+    if (!SKY || !SKY.now || !OUT || dir.y < 0.02 || !skyOpen(cx, cy)) return false;
+    var r = skyFind(dir);
+    if (!r) { if (OUT.time === 'night' && OUT.weather !== 'clear') flashHelp('지금은 구름에 가려 별이 보이지 않아요'); return false; }
+    picked = { sky: true }; pickedInfo = null; STAR.sel = r.con != null ? r.con : -1; starLabels();
+    el('l3d-card-img').hidden = true; el('l3d-open').hidden = true; el('l3d-read-bo').hidden = true; el('l3d-read').hidden = !(STAR.lim > 0 && STAR.D);
+    el('l3d-read').textContent = STAR.all ? '다른 별자리 숨기기' : '모든 별자리 보기';
+    el('l3d-card-title').textContent = r.title; el('l3d-card-sub').textContent = r.sub; el('l3d-card-path').textContent = r.text; card.classList.add('on', 'sky');
+    return true;
   }
   // ── 바깥 그림자: 물체를 해(밤에는 밝은 달) 방향으로 땅에 눌러 찍은 그림 두 장 (건물·나무·텐트는 가끔, 사람·차·말은 자주) ──
   var SH = { op: 0, dir: null, dirty: true, n: 0, hs: 60, hd: 26, dynAt: 0 }, SUN_AT = null;
@@ -1119,9 +1280,6 @@
       else if (grey) { sky.addColorStop(0, o.weather === 'cloudy' ? '#9aa5b0' : '#7f8994'); sky.addColorStop(1, '#c9cfd4'); }
       else { sky.addColorStop(0, '#7fb2e3'); sky.addColorStop(0.55, '#b9d7f0'); sky.addColorStop(1, '#eef4f6'); }
       g.fillStyle = sky; g.fillRect(0, 0, w, hz);
-      if (night && !grey) {   // 별 (해와 달은 실제 자리에 따로 띄운다 - skyBodies)
-        for (var s = 0; s < 700; s++) { g.fillStyle = 'rgba(255,255,255,' + (0.3 + r() * 0.7) + ')'; var sz = r() < 0.08 ? 2.4 : 1.3; g.fillRect(r() * w, r() * hz * 0.85, sz, sz); }
-      }
       var cc0 = night ? '70,78,98' : dusk ? '255,200,180' : grey ? (o.weather === 'cloudy' ? '222,226,232' : '170,176,184') : '255,255,255';
       var puff = document.createElement('canvas'); puff.width = puff.height = 64;   // 가장자리가 풀어지는 구름 조각
       var pg = puff.getContext('2d'), pr = pg.createRadialGradient(32, 32, 2, 32, 32, 32); pr.addColorStop(0, 'rgba(' + cc0 + ',0.9)'); pr.addColorStop(0.5, 'rgba(' + cc0 + ',0.4)'); pr.addColorStop(1, 'rgba(' + cc0 + ',0)'); pg.fillStyle = pr; pg.fillRect(0, 0, 64, 64);
@@ -1648,7 +1806,7 @@
     add(pano, 0, EYE - pH * 0.3 + pH / 2, cz);   // 그림의 지평선(아래에서 30%)을 눈높이에 맞춘다
     pano.rotation.y = floorIdx * 1.3; pano.renderOrder = -10;
     var land = new T.Mesh(new T.CylinderGeometry(pR, pR, pH / 2, 64, 1, true), M.land); land.rotation.y = pano.rotation.y; land.renderOrder = -8; add(land, 0, EYE - pH * 0.3 + pH / 4, cz);
-    var lid = new T.Mesh(new T.CircleGeometry(pR, 64), M.skyTop); lid.rotation.x = Math.PI / 2; lid.renderOrder = -11; add(lid, 0, EYE - pH * 0.3 + pH - 0.05, cz);
+    var lid = new T.Mesh(new T.CircleGeometry(pR, 64), M.skyTop); lid.rotation.x = Math.PI / 2; lid.renderOrder = -11; add(lid, 0, EYE - pH * 0.3 + pH - 0.05, cz); SKY_BACK = [pano, lid];
     var LP = loopOf(w, back, front), len = LP.z1 - LP.z0 + 8, lcz = (LP.z0 + LP.z1) / 2;   // 길은 순환 도로 끝까지만
     var r2 = rnd(977 + floorIdx), Lp = [], Lm = [], La = [], LEAFC = [[], [], [], []];   // 건물 장식(난간 돌·어두운 쇠·밝은 설비) - 한꺼번에 그린다
     var signed = { gallery: false, jazz: false, office: false, next: 0 };
@@ -5166,12 +5324,14 @@
       else if (!sitting) flashHelp('조금 더 가까이 가서 누르면 앉아요');
       return;
     }
+    if ((!hit || hit.distance > 12) && skyPick(ray.ray.direction, cx, cy)) return;   // 밤하늘의 별자리·행성, 해와 달
     if (!hit || !hit.object.userData.book || (hit.distance > 12 && hit.object.userData.book.kind !== 'banner')) { closeCard(); return; }
     showCard(hit.object.userData.book);
   }
   function el(id) { return document.getElementById(id); }
   function showCard(b) {
-    picked = b; pickedInfo = null;
+    if (STAR.sel >= 0) { STAR.sel = -1; starLabels(); }
+    picked = b; pickedInfo = null; card.classList.remove('sky'); el('l3d-read').hidden = el('l3d-read-bo').hidden = false;
     el('l3d-read').textContent = b.db === 'audiobook' ? '여기서 듣기' : b.db === 'video' ? '여기서 보기' : '여기서 읽기';
     el('l3d-card-title').textContent = b.title;
     el('l3d-card-sub').textContent = b.lib + ' · ' + b.count.toLocaleString() + '권';
@@ -5195,11 +5355,12 @@
         el('l3d-open').hidden = !d.url;
       }).catch(function () {});
   }
-  function closeCard() { picked = null; card.classList.remove('on'); }
+  function closeCard() { picked = null; card.classList.remove('on'); if (STAR.sel >= 0) { STAR.sel = -1; starLabels(); } }
   el('l3d-close').addEventListener('click', closeCard);
   el('l3d-open').addEventListener('click', function () { if (pickedInfo && pickedInfo.url) window.open(pickedInfo.url, '_blank', 'noopener'); });
   el('l3d-read').addEventListener('click', function () {
     if (!picked) return;
+    if (picked.sky) { STAR.all = !STAR.all; starLabels(); el('l3d-read').textContent = STAR.all ? '다른 별자리 숨기기' : '모든 별자리 보기'; return; }
     var b = picked, d = b.desk; if (!d) { openReader(b); return; }
     var at = function () { openReader(b, d.vol && d.info ? { key: d.vol.key, page: d.info.kind === 'epub' ? { c: d.chap || 0, p: 0 } : d.at || 0 } : null); };
     deskOpen(d).then(at, at);
