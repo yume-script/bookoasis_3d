@@ -1201,7 +1201,7 @@
     var mk = function (o) { return new T.MeshBasicMaterial(Object.assign({ color: 0xffffff, side: T.DoubleSide, toneMapped: false, fog: false }, o)); };
     SH.mat = { flat: mk({}), inst: mk({}), skin: mk({ skinning: true }) }; SH.cut = {}; SH.mk = mk;
     SH.box = new T.Mesh(unitBox, SH.mat.flat); SH.box.layers.set(3);   // 서재 건물
-    SH.skip = [M.pano, M.land, M.skyTop, M.grass, CAMP.water, CAMP.fuji, CAMP.mtRock, CAMP.mast, CAMP.tuft, CAMP.lotus].concat(CAMP.mtTree);
+    SH.skip = [M.pano, M.land, M.skyTop, M.grass, CAMP.water, CAMP.fuji, CAMP.mtRock, CAMP.mast, CAMP.tuft, CAMP.lotus, CAMP.duck, CAMP.koiUp, CAMP.flag].concat(CAMP.mtTree);
     var u = SH.u = { S: { value: SH.s.texture }, D: { value: SH.d.texture }, sc: { value: new T.Vector3() }, dc: { value: new T.Vector3() }, op: { value: 0 }, col: { value: new T.Color() },
       lib: { value: new T.Vector4() }, riv: { value: new T.Vector4() } };
     SH.mesh = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
@@ -2148,6 +2148,13 @@
     pine: [0x2f5a3c, 0x3a6a45, 0x274d35].map(function (c) { return new T.MeshStandardMaterial({ color: c, roughness: 1, map: needleTex, alphaTest: 0.38, vertexColors: true, side: T.DoubleSide }); }),
     tuft: new T.MeshStandardMaterial({ color: 0x68863c, roughness: 1, side: T.DoubleSide, vertexColors: true }),
     lotus: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, side: T.DoubleSide, vertexColors: true }),
+    duck: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, side: T.DoubleSide, vertexColors: true }),
+    koi: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: T.DoubleSide, vertexColors: true, transparent: true, opacity: 0.84, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),   // 수면 바로 아래로 비치는 모습
+    koiUp: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, side: T.DoubleSide, vertexColors: true }),
+    cex: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: T.DoubleSide, vertexColors: true }),
+    cexText: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, vertexColors: true, alphaTest: 0.5, visible: false }),   // 글자 그림은 riverGeos가 읽는다 (tools/build_cex.py)
+    flag: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: T.DoubleSide, visible: false }),   // 도서관 앞 세로 현수막 (그림은 addBanners가 읽는다)
+    pool: new T.MeshStandardMaterial({ color: 0x8cc4dc, roughness: 0.15, metalness: 0.3 }),
     shade: new T.MeshBasicMaterial({ map: blobTex, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }),
     sling: [0x7d8466, 0xb58a55, 0x3f566e].map(function (c) { return new T.MeshStandardMaterial({ color: c, map: fabricTex, roughness: 1, side: T.DoubleSide }); }),
     hammock: new T.MeshStandardMaterial({ color: 0x3b6fb0, roughness: 0.9, side: T.DoubleSide }),
@@ -2184,6 +2191,13 @@
     CAMP.pine.forEach(function (m, i) { tint(m, winter ? [0x9fb0a4, 0xaebcb2, 0x8fa398][i] : [0x47704a, 0x548055, 0x3c6344][i]); }); tint(CAMP.tuft, winter ? 0xcfcdbd : o.season === 'autumn' ? 0x9a8a4c : o.season === 'spring' ? 0x7f9a4c : 0x68863c);
     tint(CAMP.lotus, 0xffffff); if (night) CAMP.lotus.color.multiplyScalar(1.7);   // 밤에도 꽃이 보이게
     CAMP.lotus.envMapIntensity = envOut;
+    tint(CAMP.duck, 0xffffff); tint(CAMP.koi, 0xdcebf2); tint(CAMP.koiUp, 0xffffff); if (night) [CAMP.duck, CAMP.koi, CAMP.koiUp].forEach(function (m) { m.color.multiplyScalar(1.7); });
+    tint(CAMP.cex, 0xffffff); if (night) CAMP.cex.color.multiplyScalar(2.6);   // 밤에는 분수에 조명이 켜지고 간판이 빛난다
+    tint(CAMP.flag, 0xffffff); CAMP.flag.emissive.setHex(night ? 0x8a7450 : dusk ? 0x30241a : 0x000000);
+    tint(CAMP.cexText, 0xffffff); CAMP.cexText.emissive.setHex(night ? 0xb89a68 : dusk ? 0x40301c : 0x000000);
+    tint(CAMP.pool, 0x8cc4dc); CAMP.pool.emissive.setHex(night ? 0x2f6f8c : dusk ? 0x10242c : 0x000000);
+    [CAMP.duck, CAMP.koi, CAMP.koiUp, CAMP.cex, CAMP.cexText, CAMP.flag, CAMP.pool].forEach(function (m) { m.envMapIntensity = envOut; });
+    JET_C.value.setHex(night ? 0xbfe6ff : dusk ? 0xffe6d2 : 0xffffff); RIP_C.value.setHex(night ? 0x6f8cc0 : dusk ? 0xf0c8b4 : 0xf2fbff);
     [0x7d8466, 0xb58a55, 0x3f566e].forEach(function (c, i) { tint(CAMP.sling[i], c); }); CAMP.shade.opacity = night ? 0.28 : dusk ? 0.4 : grey ? 0.3 : 0.55;
     CAMP.lamp.emissive.setHex(lit ? 0xffc46a : 0x000000);
     CAMP.flare.opacity = night ? 0.7 : dusk ? 0.35 : 0;
@@ -2235,18 +2249,21 @@
     var green = [hex(0x4d8a45), hex(0x2f6b38), hex(0xa9c878)], fresh = [hex(0x5d9c58), hex(0x3f8049), hex(0xb9d58c)], stem = hex(0x5f8a48), stem0 = hex(0x35502f), white = hex(0xfff3ee), pink = hex(0xec6f9f), gold = hex(0xf2c245), pod = hex(0xa9bf52), out = {}, i;
     begin(); leaf(0.4, 22, 0.32, [[0, 0.02, 0], [0.9, 0.024, 0.002], [1, 0.042, 0.006]], green); out.pad = done();
     begin(); lathe([[0.011, -0.3], [0.012, 0.545]], 5, stem0, stem); leaf(0.42, 24, 0, [[0, 0.55, 0], [0.35, 0.6, 0.004], [0.75, 0.665, 0.018], [1, 0.67, 0.045]], fresh); out.leaf = done();
+    [['', white, pink], ['W', hex(0xf4f3cf), hex(0xffffff)]].forEach(function (kd) {   // 분홍 연꽃과 흰 연꽃
+    var tag = kd[0], c0 = kd[1], c1 = kd[2];
     begin(); lathe([[0.011, -0.3], [0.013, 0.72]], 5, stem0, stem);
-    for (i = 0; i < 8; i++) petal(i / 8 * 6.283, 0.72, 0.02, 0.25, 0.068, 0.12, 0.75, white, pink);
-    for (i = 0; i < 8; i++) petal((i + 0.5) / 8 * 6.283, 0.73, 0.02, 0.235, 0.064, 0.5, 0.75, white, pink);
-    for (i = 0; i < 6; i++) petal((i + 0.25) / 6 * 6.283, 0.735, 0.02, 0.19, 0.055, 0.85, 0.7, white, pink);
-    lathe([[0.03, 0.74], [0.075, 0.8], [0.06, 0.805]], 14, gold, gold); lathe([[0.02, 0.74], [0.045, 0.825], [0, 0.828]], 10, pod, pod); out.flower = done();
-    begin(); lathe([[0.01, -0.3], [0.012, 0.62]], 5, stem0, stem); lathe([[0.012, 0.61], [0.048, 0.65], [0.058, 0.7], [0.04, 0.77], [0, 0.83]], 9, hex(0xf3b9c9), pink); out.bud = done();
+    for (i = 0; i < 8; i++) petal(i / 8 * 6.283, 0.72, 0.02, 0.25, 0.068, 0.12, 0.75, c0, c1);
+    for (i = 0; i < 8; i++) petal((i + 0.5) / 8 * 6.283, 0.73, 0.02, 0.235, 0.064, 0.5, 0.75, c0, c1);
+    for (i = 0; i < 6; i++) petal((i + 0.25) / 6 * 6.283, 0.735, 0.02, 0.19, 0.055, 0.85, 0.7, c0, c1);
+    lathe([[0.03, 0.74], [0.075, 0.8], [0.06, 0.805]], 14, gold, gold); lathe([[0.02, 0.74], [0.045, 0.825], [0, 0.828]], 10, pod, pod); out['flower' + tag] = done();
+    begin(); lathe([[0.01, -0.3], [0.012, 0.62]], 5, stem0, stem); lathe([[0.012, 0.61], [0.048, 0.65], [0.058, 0.7], [0.04, 0.77], [0, 0.83]], 9, c0, c1); out['bud' + tag] = done();
+    });
     return LOTUS = out;
   }
-  function addLotus(w, W, z0, z1, wy) {   // 물가 양쪽에 무리 지어 심는다. 가운데 물길·다리 밑·낚시하는 자리 앞은 비운다
-    var G = lotusGeos(), r = rnd(5171), set = { pad: [], leaf: [], flower: [], bud: [] }, used = [], road = w / 2 + 9, X = Math.min(W / 2 - 6, road + 60);
+  function addLotus(w, W, z0, z1, wy) {   // 물가 양쪽에 무리 지어 심는다. 가운데 물길(분수·오리·잉어 자리)·다리 밑·낚시하는 자리 앞은 비운다
+    var G = lotusGeos(), r = rnd(5171), set = { pad: [], leaf: [], flower: [], bud: [], flowerW: [], budW: [] }, rw = rnd(88), mid = (z0 + z1) / 2, used = [], road = w / 2 + 9, X = Math.min(W / 2 - 6, road + 60);
     function open(x, z) {
-      return z > z0 + 1 && z < z1 - 1 && Math.abs(x) > 2.5 && Math.abs(Math.abs(x) - road) > 10 && Math.abs(x) < X && !(Math.abs(x + 7) < 2.4 && z > z1 - 9);
+      return z > z0 + 1 && z < z1 - 1 && Math.abs(z - mid) > 5.8 && Math.abs(x) > 2.5 && Math.abs(Math.abs(x) - road) > 10 && Math.abs(x) < X && !(Math.abs(x + 7) < 2.4 && z > z1 - 9);
     }
     function spot(cx, cz, R, gap) {   // 무리 안의 빈자리 (가운데가 빽빽하다)
       for (var k = 0; k < 6; k++) {
@@ -2256,7 +2273,7 @@
       return null;
     }
     function put(kind, cx, cz, R, n, gap, lo, hi) {
-      for (var k = 0; k < n; k++) { var c = spot(cx, cz, R, gap); if (!c) continue; var s = lo + r() * (hi - lo); used.push([c[0], c[1], gap]); set[kind].push([c[0], c[1], s, r() * 6.283, r()]); }
+      for (var k = 0; k < n; k++) { var c = spot(cx, cz, R, gap); if (!c) continue; var s = lo + r() * (hi - lo); used.push([c[0], c[1], gap]); set[(kind === 'flower' || kind === 'bud') && rw() < 0.42 ? kind + 'W' : kind].push([c[0], c[1], s, r() * 6.283, r()]); }
     }
     [0, 1].forEach(function (far) {
       for (var x = -X; x < X; x += 5 + r() * 4.5) {
@@ -2267,14 +2284,223 @@
     });
     var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), tone = new T.Color();
     Object.keys(set).forEach(function (kind) {
-      var L = set[kind], im = new T.InstancedMesh(G[kind], CAMP.lotus, L.length), bloom = kind === 'flower' || kind === 'bud', lean = kind === 'pad' ? 0 : 0.16;
+      var L = set[kind], im = new T.InstancedMesh(G[kind], CAMP.lotus, L.length), bloom = /^(flower|bud)/.test(kind), pale = /W$/.test(kind), lean = kind === 'pad' ? 0 : 0.16;
       L.forEach(function (o, k) {
         im.setMatrixAt(k, m.compose(new T.Vector3(o[0], wy, o[1]), q.setFromEuler(e.set((o[4] - 0.5) * lean, o[3], (o[3] / 6.283 - 0.5) * lean)), new T.Vector3(o[2], o[2], o[2])));
-        if (bloom) tone.setRGB(1, 0.86 + o[4] * 0.14, 0.92 + o[4] * 0.08); else tone.setRGB(0.85 + o[4] * 0.3, 0.82 + o[4] * 0.2, 0.85);
+        if (pale) tone.setRGB(1, 0.97 + o[4] * 0.03, 0.92 + o[4] * 0.08); else if (bloom) tone.setRGB(1, 0.86 + o[4] * 0.14, 0.92 + o[4] * 0.08); else tone.setRGB(0.85 + o[4] * 0.3, 0.82 + o[4] * 0.2, 0.85);
         im.setColorAt(k, tone);
       });
       im.frustumCulled = false; parent.add(im);
     });
+  }
+  // ── 강의 분수·오리·잉어. 움직임은 updateRiver, 물줄기와 물결 고리는 셰이더가 시각(LOTUS_T)만으로 계산한다 ──
+  var RIVER = null, JET_H = { value: 400 }, JET_C = { value: new T.Color() }, RIP_C = { value: new T.Color() };
+  CAMP.koi.onBeforeCompile = CAMP.koiUp.onBeforeCompile = function (sh) {   // 꼬리로 갈수록 크게 휘며 헤엄친다
+    sh.uniforms.lotusT = LOTUS_T;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float lotusT;').replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat kq = max(0.0, 0.45 - position.z);\ntransformed.x += sin(lotusT * 5.0 + position.z * 5.0 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z) * 0.13 * kq * sqrt(kq);\n#endif');
+  };
+  function riverGeos() {
+    if (RIVER) return RIVER;
+    var pos, col, idx, out = {}, tmp = new T.Color(), i;
+    function hex(c) { return new T.Color(c).convertSRGBToLinear(); }
+    function begin() { pos = []; col = []; idx = []; }
+    function vert(x, y, z, c) { pos.push(x, y, z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; }
+    function done() {
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals(); g.userData.shared = true; return g;
+    }
+    function sweep(R, sub, n, color) {   // 타원 고리 [z, y, 가로, 세로, 눕힘, x]를 부드럽게 이은 몸통. color(진행 0~1, x, y, z, 위쪽 -1~1)
+      var m = (R.length - 1) * sub, base = pos.length / 3, k, j;
+      for (k = 0; k <= m; k++) {
+        var s = Math.min(R.length - 2, Math.floor(k / sub)), t = k / sub - s, v = [], c = [R[Math.max(0, s - 1)], R[s], R[s + 1], R[Math.min(R.length - 1, s + 2)]];
+        for (j = 0; j < 6; j++) { var p = c.map(function (q) { return q[j] || 0; }); v.push(0.5 * (2 * p[1] + (p[2] - p[0]) * t + (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3]) * t * t + (3 * p[1] - p[0] - 3 * p[2] + p[3]) * t * t * t)); }
+        for (j = 0; j < n; j++) {
+          var a = j / n * 6.2832, up = Math.sin(a), b = Math.max(0, v[3]) * up, x = v[5] + Math.max(0, v[2]) * Math.cos(a), y = v[1] + b * Math.cos(v[4]), z = v[0] - b * Math.sin(v[4]);
+          vert(x, y, z, color(k / m, x, y, z, up));
+        }
+      }
+      for (k = 0; k < m; k++) for (j = 0; j < n; j++) { var q0 = base + k * n + j, q1 = base + k * n + (j + 1) % n; idx.push(q0, q1, q0 + n, q1, q1 + n, q0 + n); }
+    }
+    function tri(a, b, c, ca, cb) { idx.push(vert(a[0], a[1], a[2], ca), vert(b[0], b[1], b[2], cb), vert(c[0], c[1], c[2], cb)); }
+    function flat(c) { return function () { return c; }; }
+    function speck(x, y, z) { return Math.sin(x * 97 + z * 61) * Math.sin(z * 113 - y * 71) * 0.5 + 0.5; }
+    function duck(o) {   // y = 0이 수면, +z가 앞
+      begin();
+      sweep([[-0.37, 0.175, 0.012, 0.006], [-0.29, 0.14, 0.06, 0.03], [-0.19, 0.09, 0.115, 0.085], [-0.06, 0.07, 0.148, 0.118], [0.07, 0.065, 0.142, 0.12], [0.17, 0.075, 0.1, 0.1], [0.225, 0.09, 0.045, 0.05], [0.24, 0.092, 0, 0]], 2, 12, o.body);
+      sweep([[0.13, 0.1, 0.07, 0.075, 1.1], [0.175, 0.185, 0.044, 0.048, 1.4], [0.185, 0.25, 0.038, 0.04, 1.35], [0.195, 0.3, 0.05, 0.05, 1.0], [0.225, 0.33, 0.052, 0.052, 0.35], [0.262, 0.326, 0.036, 0.036, 0], [0.284, 0.316, 0.022, 0.017, 0], [0.325, 0.304, 0.027, 0.009, 0], [0.352, 0.302, 0.016, 0.005, 0], [0.358, 0.302, 0, 0, 0]], 2, 10, o.head);
+      [-1, 1].forEach(function (s) {
+        if (o.wing) sweep([[-0.27, 0.16, 0.005, 0.01, 0, s * 0.05], [-0.18, 0.135, 0.028, 0.045, 0, s * 0.1], [-0.04, 0.12, 0.034, 0.068, 0, s * 0.128], [0.08, 0.105, 0.026, 0.055, 0, s * 0.125], [0.13, 0.1, 0, 0, 0, s * 0.105]], 2, 8, o.wing);
+        sweep([[0.232, 0.345, 0, 0, 0, s * 0.046], [0.241, 0.345, 0.007, 0.009, 0, s * 0.046], [0.25, 0.345, 0, 0, 0, s * 0.044]], 1, 6, flat(hex(0x0b0b0c)));
+      });
+      return done();
+    }
+    var green = hex(0x176b45), ring = hex(0xf4f3ec), chest = hex(0x6a3d28), grey = hex(0xbdb9ae), dark = hex(0x24221f), wingG = hex(0x8d857a), blue = hex(0x2d56b0), bill = hex(0xe3b93c);
+    var tan = hex(0xb08d62), brown = hex(0x6b4c32), pale = hex(0xcdb189), obill = hex(0xd98336), down = hex(0xf6d560), cap = hex(0x8a6a34);
+    function hen(x, y, z) { return tmp.copy(brown).lerp(tan, speck(x, y, z)); }
+    out.drake = duck({ body: function (t, x, y, z) { return z > 0.1 ? chest : z < -0.31 ? ring : z < -0.2 ? dark : grey; }, head: function (t, x, y, z) { return t > 0.62 ? bill : y < 0.17 ? chest : y < 0.21 && t < 0.3 ? ring : green; }, wing: function (t, x, y, z) { return z > -0.2 && z < -0.1 && y < 0.14 ? blue : wingG; } });
+    out.hen = duck({ body: function (t, x, y, z) { return hen(x, y, z); }, head: function (t, x, y, z) { return t > 0.62 ? obill : tmp.copy(pale).lerp(brown, y > 0.35 ? 0.75 : speck(x, y, z) * 0.4); }, wing: function (t, x, y, z) { return z > -0.2 && z < -0.1 && y < 0.14 ? blue : hen(x, y, z).multiplyScalar(0.85); } });
+    out.chick = duck({ body: function (t, x, y, z, up) { return up > 0.5 && z < 0.12 ? cap : down; }, head: function (t, x, y) { return t > 0.62 ? obill : y > 0.355 ? cap : down; } });
+    function koi(paint, fin) {   // 길이 1, +z가 앞
+      begin();
+      sweep([[-0.32, 0, 0.012, 0.045], [-0.2, 0, 0.035, 0.065], [0, 0, 0.08, 0.1], [0.18, 0, 0.1, 0.115], [0.33, 0, 0.088, 0.095], [0.44, 0, 0.055, 0.055], [0.49, 0, 0, 0]], 3, 12, function (t, x, y, z, up) { return paint(x, z, up); });
+      [-1, 1].forEach(function (s) {
+        tri([0, 0, -0.3], [s * 0.1, 0.02, -0.52], [s * 0.015, 0, -0.43], paint(0, -0.3, 1).clone(), fin);   // 꼬리
+        tri([0, 0, -0.3], [0, s * 0.12, -0.5], [0, 0, -0.42], paint(0, -0.3, 1).clone(), fin);
+        tri([s * 0.08, -0.02, 0.27], [s * 0.23, -0.02, 0.17], [s * 0.1, -0.02, 0.14], fin, fin);   // 가슴지느러미
+        tri([s * 0.06, -0.03, 0], [s * 0.13, -0.03, -0.08], [s * 0.05, -0.03, -0.08], fin, fin);
+      });
+      tri([0, 0.1, 0.16], [0, 0.17, 0.02], [0, 0.07, -0.12], fin, fin);
+      return done();
+    }
+    var white = hex(0xfffaf2), red = hex(0xe5401c), black = hex(0x17181c), gold = hex(0xf5a623), lite = hex(0xffd678), wfin = hex(0xf3efe6);
+    function patch(x, z, a) { return Math.sin(z * 12 + a) + Math.sin(x * 26 + z * 6 + a * 2) * 0.55; }
+    out.koi = [koi(function (x, z, up) { return up > -0.2 && patch(x, z, 0.4) > 0.25 ? red : white; }, wfin),
+      koi(function (x, z, up) { return patch(x, z, 3.4) > 0.75 ? black : up > -0.2 && patch(x, z, 0.9) > 0.1 ? red : white; }, wfin),
+      koi(function (x, z, up) { return up > 0.75 ? lite : gold; }, lite)];
+    // 분수대: 'CEX 다방' 컵의 그림을 옮긴 것. 둥근 물그릇 가운데 책 더미 위에 커다란 커피잔, 네 면에 간판, 모서리에 화분·톱니바퀴·노트북·연필
+    var solid = [], text = [];
+    function put(L, g, c, m, rect) {   // [모양, 색, 자리, 그림 속 칸(x, y, w, h)]
+      if (g.index) g = g.toNonIndexed(); g.applyMatrix4(m); var n = g.attributes.position.count, C = new Float32Array(n * 3), u = g.attributes.uv, k; c = hex(c);
+      for (k = 0; k < n; k++) { C[k * 3] = c.r; C[k * 3 + 1] = c.g; C[k * 3 + 2] = c.b; if (rect) u.setXY(k, (rect[0] + u.getX(k) * rect[2]) / 2048, 1 - (rect[1] + (1 - u.getY(k)) * rect[3]) / 1440); }
+      g.setAttribute('color', new T.BufferAttribute(C, 3)); L.push(g);
+    }
+    function join(L) {
+      var g = new T.BufferGeometry(); [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]].forEach(function (q) { var a = []; L.forEach(function (o) { var v = o.attributes[q[0]].array; for (var k = 0; k < v.length; k++) a.push(v[k]); }); g.setAttribute(q[0], new T.Float32BufferAttribute(a, q[1])); });
+      g.userData.shared = true; return g;
+    }
+    function at(x, y, z, ry, rx, rz) { return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+    function box(c, sx, sy, sz, m) { put(solid, new T.BoxGeometry(sx, sy, sz), c, m); }
+    function tube(c, r0, r1, h, n, m) { put(solid, new T.CylinderGeometry(r0, r1, h, n), c, m); }
+    function book(c, w, h, d, base) {   // 표지 두 장 + 책등 + 속지
+      [h / 2 - 0.02, -h / 2 + 0.02].forEach(function (y) { box(c, w, 0.04, d, base.clone().multiply(at(0, y, 0))); });
+      box(c, 0.05, h, d, base.clone().multiply(at(-w / 2 + 0.025, 0, 0))); box(0xf1e6cb, w - 0.08, h - 0.07, d - 0.08, base.clone().multiply(at(0.01, 0, 0)));
+    }
+    function plant(x, y, z, k) {
+      tube(0xb5583a, 0.2 * k, 0.14 * k, 0.3 * k, 14, at(x, y + 0.15 * k, z)); tube(0xc66a48, 0.225 * k, 0.225 * k, 0.07 * k, 14, at(x, y + 0.3 * k, z));
+      for (i = 0; i < 13; i++) { var lg = new T.ConeGeometry(0.055 * k, 0.62 * k, 5); lg.scale(1, 1, 0.35); lg.translate(0, 0.31 * k, 0); put(solid, lg, i % 2 ? 0x3f7a4c : 0x5b9a58, at(x, y + 0.31 * k, z, i * 2.4, 0.15 + i * 0.065)); }
+    }
+    function gear(c, R0, m) {
+      var sh = new T.Shape(), n = 9, k; for (k = 0; k < n * 4; k++) { var a = (k + 0.5) / (n * 4) * 6.2832, q = k % 4 < 2 ? R0 : R0 * 0.77; sh[k ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
+      var ho = new T.Path(); ho.absarc(0, 0, R0 * 0.33, 0, 6.2832, true); sh.holes.push(ho); var g = new T.ExtrudeGeometry(sh, { depth: 0.09, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -0.045); put(solid, g, c, m);
+    }
+    function pencil(c, m) { tube(c, 0.055, 0.055, 0.62, 6, m.clone().multiply(at(0, 0.45, 0))); tube(0xe8c79a, 0.016, 0.055, 0.14, 6, m.clone().multiply(at(0, 0.83, 0))); tube(0x22222a, 0.001, 0.016, 0.04, 6, m.clone().multiply(at(0, 0.92, 0))); tube(0xd9826a, 0.055, 0.055, 0.07, 6, m.clone().multiply(at(0, 0.105, 0))); }
+    function lath(c, P2, n) { put(solid, new T.LatheGeometry(P2.map(function (q) { return new T.Vector2(q[0], q[1]); }), n), c, at(0, 0, 0)); }
+    lath(0xe4ded2, [[2.2, -0.3], [2.2, 0.46], [2.2, 0.46], [2.27, 0.5], [2.27, 0.6], [2.27, 0.6], [1.98, 0.6], [1.98, 0.6], [1.95, 0.2]], 48);
+    book(0x7a4a36, 1.7, 0.36, 1.3, at(0, 0.5, 0, 0.25)); book(0xc4472e, 1.6, 0.34, 1.2, at(0.03, 0.85, 0, -0.3)); book(0x22305e, 1.75, 0.4, 1.3, at(0, 1.22, 0, 0.12));
+    box(0xc4472e, 0.1, 0.012, 0.34, at(0.5, 1.12, 0.76, 0.12, 0.5));   // 책갈피 끈
+    var MUG = 0x3a2233, COP = 0xc07a4a;   // 커피잔
+    lath(COP, [[0, 1.43], [0.68, 1.43], [0.74, 1.47], [0.745, 1.62], [0.745, 1.62], [0.75, 1.62]], 40); lath(MUG, [[0.75, 1.62], [0.77, 2.88]], 40); lath(COP, [[0.77, 2.88], [0.785, 2.92], [0.76, 2.97], [0.71, 2.95], [0.7, 2.88]], 40); lath(0x24120c, [[0.7, 2.88], [0, 2.88]], 40);
+    var ear = new T.TorusGeometry(0.36, 0.085, 10, 24, Math.PI * 1.08); put(solid, ear, MUG, at(0.76, 2.25, 0, 0, 0, -Math.PI * 0.54));
+    [[Math.PI, 0], [-Math.PI / 2, 0], [0, 0], [Math.PI / 2, 1]].forEach(function (q) {   // 네 면의 간판: 도서관 쪽·보행교 쪽·캠핑장 쪽·길 쪽
+      var a = q[0], f = at(0, 0, 0, a);
+      function on(x, y, z) { return f.clone().multiply(at(x, y, z)); }
+      box(0xd8d0c0, 3.1, 0.9, 0.3, on(0, 0.13, 2.32)); box(0x1d2444, 3.12, 1.16, 0.1, on(0, 1.12, 2.34));
+      put(text, new T.PlaneGeometry(3.0, 1.055), 0xffffff, on(0, 1.12, 2.394), [0, 0, 2048, 720]);
+      for (var k = 0; k < 6; k++) put(text, new T.PlaneGeometry(3.0, 0.586), k < 5 ? 0x8890a8 : 0xffffff, on(0, 1.12 + 0.5275 - 226 / 720 * 1.055, 2.4 + k * 0.014), [0, 720, 2048, 400]);
+      if (!q[1]) put(text, new T.CylinderGeometry(0.772, 0.76, 0.62, 16, 1, true, a - 0.62, 1.24), 0xf0b078, at(0, 2.2, 0), [1536, 1120, 512, 320]);   // 잔에 새긴 CEX
+    });
+    [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(function (q) { tube(0xe4ded2, 0.46, 0.5, 0.85, 20, at(q[0] * 1.98, 0.125, q[1] * 1.98)); });
+    plant(-1.98, 0.55, -1.98, 1.35); plant(1.98, 0.55, 1.98, 1.35);
+    gear(0x2b2f45, 0.42, at(1.9, 0.95, -1.98, 0.75)); gear(0xc07a4a, 0.25, at(2.16, 1.42, -2.2, 0.75));
+    [0, 1].forEach(function (k) { pencil(k ? 0xe0a92e : 0x2f4a86, at(1.72 + k * 0.12, 0.5, -1.66 - k * 0.1, 0.75, -0.1, k ? -0.25 : 0.25)); });
+    book(0x5a6a3c, 0.66, 0.16, 0.5, at(-1.98, 0.63, 1.98, -0.6)); book(0xc4472e, 0.6, 0.14, 0.46, at(-1.98, 0.78, 1.98, -0.9));
+    box(0x2a2c36, 0.62, 0.035, 0.42, at(-1.98, 0.87, 1.98, -0.785)); var lid = at(-1.98, 0.88, 1.98, -0.785).multiply(at(0, 0.21, -0.23, 0, -0.2)); box(0x2a2c36, 0.62, 0.42, 0.03, lid); put(text, new T.PlaneGeometry(0.4, 0.25), 0x8fe0c0, lid.clone().multiply(at(0, 0, 0.018)), [0, 1120, 512, 320]);   // 노트북
+    out.cup = join(solid); out.cupText = join(text);
+    solid = []; text = [];   // 잔을 도는 궤도 고리와 코드 기호
+    put(solid, new T.TorusGeometry(1.5, 0.03, 8, 72), 0x2c3a70, at(0, 0, 0, 0, Math.PI / 2 + 0.24)); put(solid, new T.TorusGeometry(1.36, 0.022, 8, 72), COP, at(0, 0, 0, 0.9, Math.PI / 2 - 0.3));
+    for (i = 0; i < 6; i++) {
+      var oa = i / 6 * 6.2832, oy = -Math.cos(oa) * 1.5 * Math.sin(0.24);
+      if (i % 2) put(solid, new T.SphereGeometry(0.09, 12, 8), 0xe0a92e, at(Math.sin(oa) * 1.46, oy, Math.cos(oa) * 1.46));
+      else [0, Math.PI].forEach(function (b) { put(text, new T.PlaneGeometry(0.62, 0.39), 0x33488c, at(Math.sin(oa) * 1.5, oy + 0.24, Math.cos(oa) * 1.5, oa + b).multiply(at(0, 0, 0.004)), [i / 2 * 512, 1120, 512, 320]); });
+    }
+    out.orbit = join(solid); out.orbitText = join(text);
+    begin(); (function () { var c = vert(0, 0.44, 0, white); for (i = 0; i <= 32; i++) vert(Math.sin(i / 32 * 6.2832) * 1.97, 0.44, Math.cos(i / 32 * 6.2832) * 1.97, white); for (i = 1; i <= 32; i++) idx.push(c, c + i, c + i + 1); })(); out.pool = done();
+    new T.TextureLoader().load('library3d/cex.webp?v=1', function (t) { t.encoding = T.sRGBEncoding; t.anisotropy = 8; CAMP.cexText.map = CAMP.cexText.emissiveMap = t; CAMP.cexText.visible = true; CAMP.cexText.needsUpdate = true; });
+    // 물방울: 떠난 자리·속도·[수명, 차례, 크기]
+    var P = [], V = [], L = [], r = rnd(733);
+    function drop(ang, rad, y, vr, vy, land, size) {
+      var s = Math.sin(ang), c = Math.cos(ang), life = (vy + Math.sqrt(vy * vy + 19.6 * Math.max(0, y - land))) / 9.8;
+      P.push(s * rad, y, c * rad); V.push(s * vr, vy, c * vr); L.push(life, r(), size);
+    }
+    for (i = 0; i < 700; i++) drop(r() * 6.283, 0.05 * r(), 2.92, 0.05 + r() * 0.3, 4.5 + r() * 0.9, 2.9, 0.07 + r() * 0.06);   // 잔에서 솟는 물기둥
+    for (i = 0; i < 1500; i++) drop((Math.floor(r() * 4) + 0.5) / 4 * 6.283 + (r() - 0.5) * 0.42, 0.78, 2.95, 0.42 + r() * 0.1, 0.25, 0.44, 0.06 + r() * 0.05);   // 잔의 네 귀에서 넘치는 물 (글자는 가리지 않게)
+    for (i = 0; i < 1300; i++) { var ja = Math.floor(r() * 12); drop((ja + 0.5 + (ja % 3 - 1) * 0.35) / 12 * 6.283 + (r() - 0.5) * 0.015, 1.9, 0.5, -0.72 - r() * 0.04, 5.2 + r() * 0.08, 0.44, 0.045 + r() * 0.03); }   // 둘레에서 안쪽으로 그리는 물줄기 12개
+    var g = out.jet = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('vel', new T.Float32BufferAttribute(V, 3)); g.setAttribute('lf', new T.Float32BufferAttribute(L, 3)); g.userData.shared = true;
+    out.jetMat = new T.ShaderMaterial({ uniforms: { t: LOTUS_T, H: JET_H, col: JET_C }, transparent: true, depthWrite: false,
+      vertexShader: 'attribute vec3 vel, lf; uniform float t, H; varying float a; void main() { float s = fract(t / lf.x + lf.y) * lf.x; vec3 p = position + vel * s; p.y -= 4.9 * s * s;\n' +
+        'vec4 q = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * q; float z = 1.6 * lf.z * H * projectionMatrix[1][1] / max(0.1, -q.z); a = 0.5 * min(1.0, z / 1.5); gl_PointSize = clamp(z, 1.5, 40.0); }',
+      fragmentShader: 'uniform vec3 col; varying float a; void main() { vec2 c = (gl_PointCoord - 0.5) * 2.0; float d = length(vec2(c.x * 2.2, c.y)); float k = a * (1.0 - smoothstep(0.35, 1.0, d)); if (k < 0.02) discard; gl_FragColor = vec4(col, k); }' });
+    out.jetMat.userData.keep = true;
+    out.ring = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2); out.ring.userData.shared = true;   // 물결 고리: 바깥으로 퍼지며 옅어진다 (세로 배율 = 차례)
+    out.ringMat = new T.ShaderMaterial({ uniforms: { t: LOTUS_T, col: RIP_C }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      vertexShader: 'varying vec2 w; varying float h; void main() { w = position.xz; h = length(instanceMatrix[1].xyz); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position.x, 0.0, position.z, 1.0); }',
+      fragmentShader: 'uniform float t; uniform vec3 col; varying vec2 w; varying float h; void main() { float d = length(w), a = 0.0; for (int i = 0; i < 3; i++) { float k = fract(t * 0.45 + h + float(i) / 3.0); a += (1.0 - smoothstep(0.0, 0.07, abs(d - 0.2 - k * 0.8))) * (1.0 - k); } if (a < 0.02) discard; gl_FragColor = vec4(col, a * 0.5); }' });
+    out.ringMat.userData.keep = true;
+    return RIVER = out;
+  }
+  function addRiverLife(w, z0, z1, wy) {
+    var G = riverGeos(), r = rnd(3301), mid = (z0 + z1) / 2, fx = Math.max(6, Math.min(12, w / 2 - 6)), rx = Math.min(4.8, fx - 2.4), k0 = rx / 4.8, L = { orbits: [], wy: wy, ducks: [], koi: [], rings: [], meshes: [], leap: null, next: 4 };
+    function crowd(geo, mat, list) { var im = new T.InstancedMesh(geo, mat, list.length); im.instanceMatrix.setUsage(T.DynamicDrawUsage); im.frustumCulled = false; parent.add(im); L.meshes.push([im, list]); return im; }
+    function swim(cx, cz, ax, az, sp, dir, s, o) { return Object.assign({ cx: cx, cz: cz, rx: ax, rz: az, a: r() * 6.283, ph: r() * 6.283, sp: sp, dir: dir, s: s, lag: 0, dip: 0, wait: 6 + r() * 14 }, o); }
+    [-1, 1].forEach(function (sd) {   // 보행교 양옆에 분수 하나씩
+      var g = new T.Group(), o = new T.Group(), j = new T.Points(G.jet, G.jetMat); j.renderOrder = 2;
+      [[g, G.cup, CAMP.cex], [g, G.cupText, CAMP.cexText], [g, G.pool, CAMP.pool], [o, G.orbit, CAMP.cex], [o, G.orbitText, CAMP.cexText]].forEach(function (q) { q[0].add(new T.Mesh(q[1], q[2])); });
+      g.add(o, j); o.position.y = 2.25; g.position.set(sd * fx, wy, mid); g.rotation.y = sd > 0 ? 0 : Math.PI; g.scale.setScalar(k0); parent.add(g); L.orbits.push(o);
+      L.rings.push({ x: sd * fx, z: mid, s: 4.4 * k0, h: 0.1 + sd * 0.05 });
+    });
+    var drakes = [], hens = [], chicks = [];
+    [1, -1].forEach(function (sd) {   // 어미 뒤를 한 줄로 따라가는 새끼 오리
+      var m = swim(sd * fx, mid, rx, 4.7, 0.34, sd, 1.3, { calm: true }); hens.push(m);
+      for (var k = 1; k <= 5; k++) chicks.push(Object.assign({}, m, { s: 0.6 + r() * 0.08, lag: 0.3 + k * 0.42, lead: m }));
+    });
+    [[0, 1], [0, -1], [fx, -1], [-fx, 1]].forEach(function (q, i) {   // 짝지어 다니는 청둥오리
+      var m = swim(q[0], mid, i < 2 ? Math.max(3, fx - 6.4) : rx + 0.5, i < 2 ? 1.4 + i * 1.1 : 5.2, 0.3 + r() * 0.1, q[1], 1.35); drakes.push(m);
+      hens.push(Object.assign({}, m, { s: 1.25, lag: 0.95, lead: m, wait: 9 + r() * 14 }));
+    });
+    L.ducks = drakes.concat(hens, chicks);
+    crowd(G.drake, CAMP.duck, drakes); crowd(G.hen, CAMP.duck, hens); crowd(G.chick, CAMP.duck, chicks);
+    L.ducks.forEach(function (d) { L.rings.push({ of: d, x: 0, z: 0, s: d.s * 0.62, h: r() }); });
+    G.koi.forEach(function (g, i) {
+      var list = []; for (var k = 0; k < 13; k++) { var c = k < 7 ? 0 : k % 2 ? fx : -fx; list.push(swim(c + (r() - 0.5) * (c ? 0.4 : 2), mid + (r() - 0.5) * 0.6, c ? rx - 0.9 + r() * 1.4 : 2.4 + r() * 3, c ? 3.9 + r() * 1.4 : 0.9 + r() * 1.8, 0.28 + r() * 0.3, r() < 0.5 ? 1 : -1, 0.65 + r() * 0.4)); }
+      L.koi = L.koi.concat(list); crowd(g, CAMP.koi, list).renderOrder = 1;
+    });
+    L.leaper = { s: 0 }; crowd(G.koi[0], CAMP.koiUp, [L.leaper]); L.splash = { x: 0, z: 0, s: 0, h: 0 }; L.rings.push(L.splash);
+    L.ringMesh = new T.InstancedMesh(G.ring, G.ringMat, L.rings.length); L.ringMesh.instanceMatrix.setUsage(T.DynamicDrawUsage); L.ringMesh.frustumCulled = false; L.ringMesh.renderOrder = 1; parent.add(L.ringMesh);
+    campFx.river = L; updateRiver(0, performance.now());
+  }
+  var RT = { m: new T.Matrix4(), q: new T.Quaternion(), e: new T.Euler(0, 0, 0, 'YXZ'), p: new T.Vector3(), s: new T.Vector3() };
+  function riverAt(o, a, out) { var k = 1 + 0.05 * Math.sin(a * 3 + o.ph); out[0] = o.cx + Math.sin(a) * o.rx * k; out[1] = o.cz + Math.cos(a) * o.rz * k; return out; }
+  function updateRiver(dt, now) {
+    var L = campFx.river, A = [0, 0], B = [0, 0], t = now / 1000; if (!L) return;
+    JET_H.value = renderer.domElement.height / 2;
+    function go(o) {   // 길을 따라 한 걸음. 뒤따르는 것은 앞선 것의 길을 lag(m)만큼 뒤에서 간다
+      var a = o.lead ? o.lead.a : o.a, h = 0.02 * o.dir; riverAt(o, a, A); riverAt(o, a + h, B); var per = Math.hypot(B[0] - A[0], B[1] - A[1]) / 0.02;
+      if (o.lead) { a -= o.dir * o.lag / per; riverAt(o, a, A); riverAt(o, a + h, B); } else if (!(o.dip > 0)) o.a += o.dir * o.sp * dt / per;
+      o.x = A[0]; o.z = A[1]; o.yaw = Math.atan2(B[0] - A[0], B[1] - A[1]);
+    }
+    L.ducks.forEach(function (o) {
+      go(o); o.y = L.wy + Math.sin(t * 1.7 + o.ph + o.lag * 3) * 0.012; o.roll = Math.sin(t * 2.3 + o.ph + o.lag) * 0.035; o.pitch = 0;
+      if (o.calm || o.s < 1) return;   // 다 큰 오리는 이따금 머리를 물에 박고 꽁지를 세운다
+      if (o.dip > 0) { o.dip -= dt; var u = Math.max(0, Math.min(1, Math.min(o.dip, 3 - o.dip) / 0.5)); o.pitch = u * u * (3 - 2 * u) * (1.35 + Math.sin(t * 6) * 0.06); o.y -= 0.04 * u; }
+      else if ((o.wait -= dt) < 0) { o.dip = 3; o.wait = 10 + Math.random() * 18; }
+    });
+    L.koi.forEach(function (o) { go(o); o.y = L.wy + 0.008; });
+    L.orbits.forEach(function (o, i) { o.rotation.y = t * 0.12 * (i ? -1 : 1) % 6.2832; });
+    var J = L.leap, F = L.leaper;
+    if (!J && (L.next -= dt) < 0) { var k = L.koi[Math.floor(Math.random() * L.koi.length)]; J = L.leap = { x: k.x, z: k.z, yaw: k.yaw, t: 0 }; }
+    if (J) {   // 잉어 한 마리가 뛰어올랐다가 떨어진다
+      J.t += dt; var v = J.t / 0.95, end = v >= 1, d = Math.min(1, v) * 1.3;
+      F.s = end ? 0 : 0.9; F.x = J.x + Math.sin(J.yaw) * d; F.z = J.z + Math.cos(J.yaw) * d; F.yaw = J.yaw; F.y = L.wy - 0.25 + 3.6 * v * (1 - v); F.pitch = -(1 - 2 * v) * 1.05; F.roll = v * 0.5;
+      L.splash.x = end ? F.x : J.x; L.splash.z = end ? F.z : J.z; L.splash.s = 1.1;
+      if (J.t > 2.6) { L.leap = null; L.splash.s = 0; L.next = 6 + Math.random() * 9; }
+    }
+    L.meshes.forEach(function (q) {
+      q[1].forEach(function (o, i) { var fish = q[0].material === CAMP.koi; q[0].setMatrixAt(i, RT.m.compose(RT.p.set(o.x || 0, o.y || 0, o.z || 0), RT.q.setFromEuler(RT.e.set(o.pitch || 0, o.yaw || 0, o.roll || 0)), RT.s.set(o.s, fish ? 0.02 : o.s, o.s))); });
+      q[0].instanceMatrix.needsUpdate = true;
+    });
+    RT.q.identity(); L.rings.forEach(function (o, i) { var c = o.of || o; L.ringMesh.setMatrixAt(i, RT.m.compose(RT.p.set(c.x, L.wy + 0.014, c.z), RT.q, RT.s.set(o.s, o.h + 0.01, o.s))); });
+    L.ringMesh.instanceMatrix.needsUpdate = true;
   }
   function addRiverCamp(w, back, front, gy, floorIdx) {
     var cz = (front + back) / 2, z0 = front + PLAZA_D + RIVER_GAP, z1 = z0 + RIVER_W, sR = sceneR(back, front), W = sR * 2;
@@ -2292,7 +2518,7 @@
     ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z0 + 0.25); ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z1 - 0.25);
     for (var i = 0; i < 26; i++) { var rk = new T.Mesh(rockGeo, CAMP.stone), rs = 0.3 + r() * 0.7; rk.scale.set(rs * 1.4, rs * 0.7, rs); rk.rotation.y = r() * 6;   // 물가 바위
       add(rk, (r() - 0.5) * W * 0.8, gy - 0.75, r() < 0.5 ? z0 + 1 + r() * 1.5 : z1 - 1 - r() * 1.5); }
-    addLotus(w, W, z0, z1, gy - 0.85);
+    addLotus(w, W, z0, z1, gy - 0.85); addRiverLife(w, z0, z1, gy - 0.85);
     // 양옆 길(보도·차도)이 강을 건너는 다리: 상판 + 교각 + 난간
     [1, -1].forEach(function (side) {
       var mx = side * (w / 2 + 9);
@@ -2705,7 +2931,7 @@
   }
   function updateCamp(dt, now) {   // 모닥불 일렁임 + 강물 흐름
     if (!campFx) return;
-    LOTUS_T.value = now / 1000 % 6283;
+    LOTUS_T.value = now / 1000 % 6283; updateRiver(dt, now);
     waterTex.offset.x = (now / 1000 * RIVER_SPEED / riverTile) % 1; waterTex.offset.y = Math.sin(now / 5000) * 0.02;
     for (var i = 0; i < campFx.flames.length; i++) {
       var f = campFx.flames[i], s = 0.75 + Math.sin(now / 90 + f.ph) * 0.2 + Math.sin(now / 37 + f.ph * 2) * 0.1;
@@ -2760,9 +2986,25 @@
     im.castShadow = true; im.receiveShadow = true; parent.add(im);
     return im;
   }
+  function addBanners(w, front, top) {   // 캐노피 양옆에 아래로 늘어뜨린 현수막 (건물이 높으면 길어진다)
+    var y1 = Math.min(top - 0.15, 9.4), h = y1 - 0.55, bw = h / 3.5, x = Math.min(7.4 + bw / 2, w / 2 - bw / 2 - 0.2), z = front + (w < 32 && top > CEIL ? 1.35 : 0.5);
+    if (x - bw / 2 < 4.8) return;   // 캐노피에 가리지 않을 만큼 떨어뜨린다. 자리가 없으면 달지 않는다
+    if (!CAMP.flag.map) new T.TextureLoader().load('library3d/cex-banner.webp?v=1', function (t) { t.encoding = T.sRGBEncoding; t.anisotropy = 8; CAMP.flag.map = CAMP.flag.emissiveMap = t; CAMP.flag.visible = true; CAMP.flag.needsUpdate = true; });
+    [-1, 1].forEach(function (sd) {
+      add(new T.Mesh(new T.PlaneGeometry(bw, h, 4, 24), CAMP.flag), sd * x, y1 - h / 2, z);
+      [y1, y1 - h].forEach(function (y, i) { var rod = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, bw + 0.24, 10), EXT.metal); rod.rotation.z = Math.PI / 2; if (!i) add(rod, sd * x, y, z); });
+      [-1, 1].forEach(function (e) { var arm = new T.Mesh(unitBox, EXT.metal); arm.scale.set(0.05, 0.05, z - front); add(arm, sd * x + e * bw * 0.4, y1, (z + front) / 2); });
+    });
+  }
+  CAMP.flag.onBeforeCompile = function (sh) {   // 아래로 갈수록 바람에 살랑인다
+    sh.uniforms.lotusT = LOTUS_T;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float lotusT;').replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nfloat fh = 1.0 - uv.y;\ntransformed.z += (0.5 + 0.5 * sin(lotusT * 1.3 - uv.y * -5.0 + modelMatrix[3].x + uv.x * 1.2)) * 0.16 * fh;');
+  };
   function addFacade(w, back, front) {
     var d = front - back, cz = (front + back) / 2, up = Math.max(1, floors.length) - 1, fh = 4.5, top = CEIL + up * fh;
     var fins = [], frames = [], stones = [];
+    addBanners(w, front, top);
     // ── 1층 앞면: 돌 받침·머리띠, 문 양옆 커튼월 ──
     stones.push([0, 0.15, front + 0.13, w + 0.5, 0.3, 0.06], [0, 4.95, front + 0.13, w + 0.5, 0.9, 0.06]);
     [-1, 1].forEach(function (sd) {

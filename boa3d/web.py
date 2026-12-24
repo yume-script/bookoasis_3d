@@ -36,6 +36,8 @@ STATIC = {"/theme.css": "theme.css", "/shell.js": "shell.js", "/login": "login.h
           # 아이폰·아이패드 [홈 화면에 추가] (앱처럼 전체 화면): 아이콘·매니페스트 - 로그인 전에도
           "/apple-touch-icon.png": "apple-touch-icon.png", "/icon-512.png": "icon-512.png", "/manifest.webmanifest": "manifest.webmanifest"}
 STATIC["/library3d/sky/moon.webp"] = "lib3d/sky/moon.webp"   # 달 앞면 (NASA LRO 사진)
+STATIC["/library3d/cex.webp"] = "lib3d/cex.webp"   # 분수대 'CEX 다방' 글자 (tools/build_cex.py)
+STATIC["/library3d/cex-banner.webp"] = "lib3d/cex-banner.webp"
 STATIC["/library3d/sky/stars.json"] = "lib3d/sky/stars.json"   # 별·별자리 (tools/build_stars.py)
 STATIC.update({"/library3d/mountain/" + n: "lib3d/mountain/" + n for n in ("mountain.bin", "spring.webp", "summer.webp", "autumn.webp", "winter.webp")})   # 바깥의 먼 산 (tools/build_mountain.js)
 PUBLIC = {"/login", "/login.js", "/theme.css", "/shell.js", "/apple-touch-icon.png", "/icon-512.png", "/manifest.webmanifest", "/healthz", "/api/auth/state", "/api/auth/login", "/api/auth/setup"}
