@@ -1201,7 +1201,7 @@
     var mk = function (o) { return new T.MeshBasicMaterial(Object.assign({ color: 0xffffff, side: T.DoubleSide, toneMapped: false, fog: false }, o)); };
     SH.mat = { flat: mk({}), inst: mk({}), skin: mk({ skinning: true }) }; SH.cut = {}; SH.mk = mk;
     SH.box = new T.Mesh(unitBox, SH.mat.flat); SH.box.layers.set(3);   // 서재 건물
-    SH.skip = [M.pano, M.land, M.skyTop, M.grass, CAMP.water, CAMP.fuji, CAMP.mtRock, CAMP.mast, CAMP.tuft].concat(CAMP.mtTree);
+    SH.skip = [M.pano, M.land, M.skyTop, M.grass, CAMP.water, CAMP.fuji, CAMP.mtRock, CAMP.mast, CAMP.tuft, CAMP.lotus].concat(CAMP.mtTree);
     var u = SH.u = { S: { value: SH.s.texture }, D: { value: SH.d.texture }, sc: { value: new T.Vector3() }, dc: { value: new T.Vector3() }, op: { value: 0 }, col: { value: new T.Color() },
       lib: { value: new T.Vector4() }, riv: { value: new T.Vector4() } };
     SH.mesh = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
@@ -2147,6 +2147,7 @@
     stone: new T.MeshStandardMaterial({ color: 0x6f6b66, roughness: 1, flatShading: true }),
     pine: [0x2f5a3c, 0x3a6a45, 0x274d35].map(function (c) { return new T.MeshStandardMaterial({ color: c, roughness: 1, map: needleTex, alphaTest: 0.38, vertexColors: true, side: T.DoubleSide }); }),
     tuft: new T.MeshStandardMaterial({ color: 0x68863c, roughness: 1, side: T.DoubleSide, vertexColors: true }),
+    lotus: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, side: T.DoubleSide, vertexColors: true }),
     shade: new T.MeshBasicMaterial({ map: blobTex, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }),
     sling: [0x7d8466, 0xb58a55, 0x3f566e].map(function (c) { return new T.MeshStandardMaterial({ color: c, map: fabricTex, roughness: 1, side: T.DoubleSide }); }),
     hammock: new T.MeshStandardMaterial({ color: 0x3b6fb0, roughness: 0.9, side: T.DoubleSide }),
@@ -2181,6 +2182,8 @@
     tint(CAMP.canopy, 0x3f7a55); tint(CAMP.stone, 0x6f6b66); tint(CAMP.hammock, 0x3b6fb0); tint(CAMP.chair, 0x4a5a48); tint(CAMP.cooler, 0xd9e4ea); tint(CAMP.lot, winter ? 0xd8dadb : 0x77736c); CAMP.lot.envMapIntensity = envOut;
     if (HORSE.mats) HORSE.mats.forEach(function (m) { m.color.setHex(m.userData.base).multiplyScalar(Math.max(0.2, f)); m.envMapIntensity = envOut; });
     CAMP.pine.forEach(function (m, i) { tint(m, winter ? [0x9fb0a4, 0xaebcb2, 0x8fa398][i] : [0x47704a, 0x548055, 0x3c6344][i]); }); tint(CAMP.tuft, winter ? 0xcfcdbd : o.season === 'autumn' ? 0x9a8a4c : o.season === 'spring' ? 0x7f9a4c : 0x68863c);
+    tint(CAMP.lotus, 0xffffff); if (night) CAMP.lotus.color.multiplyScalar(1.7);   // 밤에도 꽃이 보이게
+    CAMP.lotus.envMapIntensity = envOut;
     [0x7d8466, 0xb58a55, 0x3f566e].forEach(function (c, i) { tint(CAMP.sling[i], c); }); CAMP.shade.opacity = night ? 0.28 : dusk ? 0.4 : grey ? 0.3 : 0.55;
     CAMP.lamp.emissive.setHex(lit ? 0xffc46a : 0x000000);
     CAMP.flare.opacity = night ? 0.7 : dusk ? 0.35 : 0;
@@ -2189,6 +2192,89 @@
     [CAMP.bank, CAMP.wood, CAMP.dirt, CAMP.canopy, CAMP.stone, CAMP.hammock, CAMP.chair, CAMP.cooler].concat(CAMP.tent, CAMP.pine).forEach(function (m) { m.envMapIntensity = envOut; });
     if (campFx) { campFx.night = night ? 1 : dusk ? 0.6 : grey ? 0.4 : 0.25; campFx.dark = night; }
     BIRD.mats.forEach(function (m) { m.color.setScalar(Math.max(0.35, f)); m.envMapIntensity = envOut; });
+  }
+  // ── 강의 연꽃: 물에 뜬 잎·물 위로 솟은 잎·활짝 핀 꽃·봉오리. 모양마다 InstancedMesh 하나, 색은 꼭짓점 색 (y = 0이 수면) ──
+  var LOTUS_T = { value: 0 }, LOTUS = null;
+  CAMP.lotus.onBeforeCompile = function (sh) {   // 물에 뜬 것은 잔물결에 오르내리고, 솟은 것은 높을수록 바람에 흔들린다
+    sh.uniforms.lotusT = LOTUS_T;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float lotusT;').replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat lp = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5, lh = max(0.0, position.y - 0.05);\ntransformed.y += sin(lotusT * 0.9 + lp * 2.0) * 0.008;\ntransformed.x += sin(lotusT * 1.1 + lp) * 0.05 * lh;\ntransformed.z += sin(lotusT * 0.8 + lp * 1.7) * 0.035 * lh;\n#endif');
+  };
+  function lotusGeos() {
+    if (LOTUS) return LOTUS;
+    var pos, col, idx;
+    function hex(c) { return new T.Color(c).convertSRGBToLinear(); }
+    function begin() { pos = []; col = []; idx = []; }
+    function vert(x, y, z, c) { pos.push(x, y, z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; }
+    function done() {
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals(); g.userData.shared = true; return g;
+    }
+    function lathe(prof, n, c0, c1) {   // [[반지름, 높이]…]를 돌린 모양. 아래 c0 → 위 c1
+      var base = pos.length / 3, m = prof.length, i, k;
+      for (k = 0; k < m; k++) for (i = 0; i <= n; i++) { var a = i / n * Math.PI * 2; vert(Math.sin(a) * prof[k][0], prof[k][1], Math.cos(a) * prof[k][0], c0.clone().lerp(c1, k / (m - 1))); }
+      for (k = 0; k < m - 1; k++) for (i = 0; i < n; i++) { var q = base + k * (n + 1) + i; idx.push(q, q + 1, q + n + 1, q + 1, q + n + 2, q + n + 1); }
+    }
+    function leaf(R, seg, gap, rings, hue) {   // rings: [반지름 비율, 높이, 가장자리 물결]. 잎맥은 한 칸 걸러 밝게
+      var mid = vert(0, rings[0][1], 0, hue[2]), n = seg + 1, base = mid + 1;
+      for (var k = 1; k < rings.length; k++) for (var i = 0; i < n; i++) {
+        var a = gap / 2 + i / seg * (Math.PI * 2 - gap), q = rings[k], rr = R * q[0] * (1 + Math.sin(a * 5) * 0.03 * q[0]);
+        vert(Math.sin(a) * rr, q[1] + Math.sin(a * 4 + 1) * q[2] + Math.sin(a * 7) * q[2] * 0.5, Math.cos(a) * rr, hue[0].clone().lerp(hue[1], q[0]).lerp(hue[2], i % 2 ? 0.28 * (1 - q[0] * 0.6) : 0));
+      }
+      for (i = 0; i < seg; i++) { idx.push(mid, base + i, base + i + 1); for (k = 0; k < rings.length - 2; k++) { var b = base + k * n + i; idx.push(b, b + n, b + 1, b + 1, b + n, b + n + 1); } }
+    }
+    function petal(a, y0, r0, len, wide, lean, curl, c0, c1) {   // 밑동에서 lean만큼 누워 나가다 curl만큼 안으로 말려 선다
+      var U = 4, base = pos.length / 3, rad = r0, y = y0, sa = Math.sin(a), ca = Math.cos(a);
+      for (var k = 0; k <= U; k++) {
+        var t = k / U, th = lean + curl * t, hw = wide * (0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.06))) * (k === U ? 0.08 : 1), c = c0.clone().lerp(c1, t * t);
+        for (var j = -1; j <= 1; j++) { var up = Math.abs(j) * hw * 0.42, o = rad - Math.sin(th) * up, h = y + Math.cos(th) * up; vert(sa * o + ca * j * hw, h, ca * o - sa * j * hw, c); }
+        rad += Math.cos(th) * len / U; y += Math.sin(th) * len / U;
+      }
+      for (k = 0; k < U; k++) for (j = 0; j < 2; j++) { var q = base + k * 3 + j; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3); }
+    }
+    var green = [hex(0x4d8a45), hex(0x2f6b38), hex(0xa9c878)], fresh = [hex(0x5d9c58), hex(0x3f8049), hex(0xb9d58c)], stem = hex(0x5f8a48), stem0 = hex(0x35502f), white = hex(0xfff3ee), pink = hex(0xec6f9f), gold = hex(0xf2c245), pod = hex(0xa9bf52), out = {}, i;
+    begin(); leaf(0.4, 22, 0.32, [[0, 0.02, 0], [0.9, 0.024, 0.002], [1, 0.042, 0.006]], green); out.pad = done();
+    begin(); lathe([[0.011, -0.3], [0.012, 0.545]], 5, stem0, stem); leaf(0.42, 24, 0, [[0, 0.55, 0], [0.35, 0.6, 0.004], [0.75, 0.665, 0.018], [1, 0.67, 0.045]], fresh); out.leaf = done();
+    begin(); lathe([[0.011, -0.3], [0.013, 0.72]], 5, stem0, stem);
+    for (i = 0; i < 8; i++) petal(i / 8 * 6.283, 0.72, 0.02, 0.25, 0.068, 0.12, 0.75, white, pink);
+    for (i = 0; i < 8; i++) petal((i + 0.5) / 8 * 6.283, 0.73, 0.02, 0.235, 0.064, 0.5, 0.75, white, pink);
+    for (i = 0; i < 6; i++) petal((i + 0.25) / 6 * 6.283, 0.735, 0.02, 0.19, 0.055, 0.85, 0.7, white, pink);
+    lathe([[0.03, 0.74], [0.075, 0.8], [0.06, 0.805]], 14, gold, gold); lathe([[0.02, 0.74], [0.045, 0.825], [0, 0.828]], 10, pod, pod); out.flower = done();
+    begin(); lathe([[0.01, -0.3], [0.012, 0.62]], 5, stem0, stem); lathe([[0.012, 0.61], [0.048, 0.65], [0.058, 0.7], [0.04, 0.77], [0, 0.83]], 9, hex(0xf3b9c9), pink); out.bud = done();
+    return LOTUS = out;
+  }
+  function addLotus(w, W, z0, z1, wy) {   // 물가 양쪽에 무리 지어 심는다. 가운데 물길·다리 밑·낚시하는 자리 앞은 비운다
+    var G = lotusGeos(), r = rnd(5171), set = { pad: [], leaf: [], flower: [], bud: [] }, used = [], road = w / 2 + 9, X = Math.min(W / 2 - 6, road + 60);
+    function open(x, z) {
+      return z > z0 + 1 && z < z1 - 1 && Math.abs(x) > 2.5 && Math.abs(Math.abs(x) - road) > 10 && Math.abs(x) < X && !(Math.abs(x + 7) < 2.4 && z > z1 - 9);
+    }
+    function spot(cx, cz, R, gap) {   // 무리 안의 빈자리 (가운데가 빽빽하다)
+      for (var k = 0; k < 6; k++) {
+        var a = r() * 6.283, d = Math.pow(r(), 0.65) * R, x = cx + Math.sin(a) * d * 1.5, z = cz + Math.cos(a) * d;
+        if (open(x, z) && !used.some(function (u) { return Math.abs(u[0] - x) < 1.2 && Math.hypot(u[0] - x, u[1] - z) < gap + u[2]; })) return [x, z];
+      }
+      return null;
+    }
+    function put(kind, cx, cz, R, n, gap, lo, hi) {
+      for (var k = 0; k < n; k++) { var c = spot(cx, cz, R, gap); if (!c) continue; var s = lo + r() * (hi - lo); used.push([c[0], c[1], gap]); set[kind].push([c[0], c[1], s, r() * 6.283, r()]); }
+    }
+    [0, 1].forEach(function (far) {
+      for (var x = -X; x < X; x += 5 + r() * 4.5) {
+        var R = 1.5 + r() * 1.7, cz = far ? z1 - 1.2 - R - r() * 3 : z0 + 1.2 + R + r() * 3, k = R * R; used = used.filter(function (u) { return u[0] > x - 14; });
+        put('flower', x, cz, R * 0.9, Math.round(k * 1.1) + 1, 0.2, 0.95, 1.4); put('bud', x, cz, R * 0.9, Math.round(k * 0.4), 0.12, 0.85, 1.3);
+        put('leaf', x, cz, R * 0.85, Math.round(k * 2.6), 0.22, 0.75, 1.3); put('pad', x, cz, R * 1.35, Math.round(k * 5), 0.24, 0.6, 1.2);
+      }
+    });
+    var m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), tone = new T.Color();
+    Object.keys(set).forEach(function (kind) {
+      var L = set[kind], im = new T.InstancedMesh(G[kind], CAMP.lotus, L.length), bloom = kind === 'flower' || kind === 'bud', lean = kind === 'pad' ? 0 : 0.16;
+      L.forEach(function (o, k) {
+        im.setMatrixAt(k, m.compose(new T.Vector3(o[0], wy, o[1]), q.setFromEuler(e.set((o[4] - 0.5) * lean, o[3], (o[3] / 6.283 - 0.5) * lean)), new T.Vector3(o[2], o[2], o[2])));
+        if (bloom) tone.setRGB(1, 0.86 + o[4] * 0.14, 0.92 + o[4] * 0.08); else tone.setRGB(0.85 + o[4] * 0.3, 0.82 + o[4] * 0.2, 0.85);
+        im.setColorAt(k, tone);
+      });
+      im.frustumCulled = false; parent.add(im);
+    });
   }
   function addRiverCamp(w, back, front, gy, floorIdx) {
     var cz = (front + back) / 2, z0 = front + PLAZA_D + RIVER_GAP, z1 = z0 + RIVER_W, sR = sceneR(back, front), W = sR * 2;
@@ -2206,6 +2292,7 @@
     ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z0 + 0.25); ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z1 - 0.25);
     for (var i = 0; i < 26; i++) { var rk = new T.Mesh(rockGeo, CAMP.stone), rs = 0.3 + r() * 0.7; rk.scale.set(rs * 1.4, rs * 0.7, rs); rk.rotation.y = r() * 6;   // 물가 바위
       add(rk, (r() - 0.5) * W * 0.8, gy - 0.75, r() < 0.5 ? z0 + 1 + r() * 1.5 : z1 - 1 - r() * 1.5); }
+    addLotus(w, W, z0, z1, gy - 0.85);
     // 양옆 길(보도·차도)이 강을 건너는 다리: 상판 + 교각 + 난간
     [1, -1].forEach(function (side) {
       var mx = side * (w / 2 + 9);
@@ -2618,6 +2705,7 @@
   }
   function updateCamp(dt, now) {   // 모닥불 일렁임 + 강물 흐름
     if (!campFx) return;
+    LOTUS_T.value = now / 1000 % 6283;
     waterTex.offset.x = (now / 1000 * RIVER_SPEED / riverTile) % 1; waterTex.offset.y = Math.sin(now / 5000) * 0.02;
     for (var i = 0; i < campFx.flames.length; i++) {
       var f = campFx.flames[i], s = 0.75 + Math.sin(now / 90 + f.ph) * 0.2 + Math.sin(now / 37 + f.ph * 2) * 0.1;
