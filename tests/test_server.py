@@ -121,6 +121,8 @@ class ServerTest(unittest.TestCase):
         self.assertIn(b"library3d/app.js", page)
         self.assertEqual(c.req("/library3d/sky/moon.webp")[0], 200)
         self.assertEqual(c.req("/library3d/sky/stars.json")[0], 200)
+        self.assertEqual(c.req("/library3d/cex.webp")[0], 200)
+        self.assertEqual(c.req("/library3d/cex-banner.webp")[0], 200)
         for name in ("mountain.bin", "spring.webp", "summer.webp", "autumn.webp", "winter.webp"):   # 바깥의 먼 산
             code, raw = c.req("/library3d/mountain/" + name)
             self.assertTrue(code == 200 and len(raw) > 50000, name)
