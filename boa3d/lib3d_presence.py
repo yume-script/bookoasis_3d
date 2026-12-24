@@ -193,12 +193,13 @@ def rest(busy_sec, idle_sec):
 
 def stats():
     """바깥에 보여 줄 '집계만' (이름·위치 등 개인정보 없음):
-      visitors = 지금 서재에 있는 사람 수, reading = 그중 책을 펼친 사람 수."""
+      visitors = 지금 서재에 있는 사람 수, reading = 그중 책을 펼친 사람 수, users = 접속 중인 로그인 사용자 수."""
     with _LOCK:
         _clean(time.time())
         total = len(_STATE)
         reading = sum(1 for v in _STATE.values() if v.get("reading"))
-    return {"visitors": total, "reading": reading}
+    from . import auth
+    return {"visitors": total, "reading": reading, "users": auth.online_count()}
 
 
 def leave(key):
