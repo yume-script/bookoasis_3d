@@ -1928,6 +1928,7 @@
       var x = r() * w, y = r() * h, l = 10 + r() * 34; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y + (r() - 0.5) * 5, x + l, y); g.stroke();
     }
   }, [26, 5]);
+  var RIVER_SPEED = 0.35, riverTile = 10;   // 강물 빠르기(m/s), 물무늬 한 칸의 길이(m, 강 길이에 따라 달라 addRiverCamp가 정한다)
   // 먼 산: tools/build_mountain.js가 미리 만든 지형(세 단계 침식)·계절 그림·나무 자리를 받아 세운다. 나무 약 4만 그루는 잎과 가지를 그린 판으로 한꺼번에.
   // 모양은 무등산을 닮은 넓고 완만한 산(평평한 정상, 오른쪽에 낮은 봉우리와 송신탑, 정상 밑의 주상절리).
   var MT_VER = 1, MT = { W: 440, D: 190, H: 76, tex: {}, at: null, meshes: null };
@@ -2200,6 +2201,7 @@
     // 땅(강 이쪽·저쪽) + 강물(땅보다 낮게) + 돌 둑
     var nearD = z0 - (cz - sR), farD = cz + sR - z1;
     plane(W, nearD, M.grass, 0, gy, z0 - nearD / 2); plane(W, farD, M.grass, 0, gy, z1 + farD / 2);
+    riverTile = W / waterTex.repeat.x;
     plane(W, RIVER_W, CAMP.water, 0, gy - 0.85, (z0 + z1) / 2);
     ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z0 + 0.25); ubox(W, 1.0, 0.5, CAMP.bank, 0, gy - 0.5, z1 - 0.25);
     for (var i = 0; i < 26; i++) { var rk = new T.Mesh(rockGeo, CAMP.stone), rs = 0.3 + r() * 0.7; rk.scale.set(rs * 1.4, rs * 0.7, rs); rk.rotation.y = r() * 6;   // 물가 바위
@@ -2616,7 +2618,7 @@
   }
   function updateCamp(dt, now) {   // 모닥불 일렁임 + 강물 흐름
     if (!campFx) return;
-    waterTex.offset.x = (now / 9000) % 1; waterTex.offset.y = Math.sin(now / 5000) * 0.02;
+    waterTex.offset.x = (now / 1000 * RIVER_SPEED / riverTile) % 1; waterTex.offset.y = Math.sin(now / 5000) * 0.02;
     for (var i = 0; i < campFx.flames.length; i++) {
       var f = campFx.flames[i], s = 0.75 + Math.sin(now / 90 + f.ph) * 0.2 + Math.sin(now / 37 + f.ph * 2) * 0.1;
       var fk = f.k || 1; f.m.scale.set((0.8 + s * 0.3) * fk, s * fk, (0.8 + s * 0.3) * fk); f.m.position.y = f.y + (s - 0.75) * 0.12;
