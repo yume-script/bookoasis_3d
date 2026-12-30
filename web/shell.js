@@ -116,23 +116,17 @@
     applyTheme();
   }
 
-  // ── 로고 / 파비콘: YMPlayer 아이콘에서 재생(▷) 대신 '3D' ──
+  // ── 로고 / 파비콘: 초승달 + '3D'. 로고는 강조색을 따르고, 파비콘은 이 앱의 고유색(빨강)으로 고정해 다른 앱 탭과 구분한다 ──
   var LOGO_INNER = '<rect class="logo-bg" width="64" height="64" rx="15"/>' +
-    '<circle class="logo-ink" cx="27" cy="33" r="19"/><circle class="logo-bg" cx="37" cy="26" r="15.5"/>' +
-    '<text class="logo-ink logo-p" x="37.4" y="26.6" text-anchor="middle" dominant-baseline="central" style="font-size:14.5px;letter-spacing:-0.6px">3D</text>';
+    '<circle class="logo-ink" cx="23" cy="37" r="17"/><circle class="logo-bg" cx="33" cy="29" r="14.5"/>' +
+    '<path class="logo-ink" style="stroke:var(--accent);stroke-width:7;stroke-linejoin:round;paint-order:stroke" d="M39.5 30.9Q39.5 33.3 37.9 34.6Q36.3 36 33.3 36Q30.6 36 28.9 34.7Q27.3 33.4 27 31L30.5 30.6Q30.8 33.1 33.3 33.1Q34.6 33.1 35.3 32.5Q36 31.9 36 30.6Q36 29.5 35.1 28.9Q34.3 28.3 32.6 28.3H31.4V25.5H32.6Q34 25.5 34.8 24.9Q35.5 24.2 35.5 23.1Q35.5 22 35 21.4Q34.4 20.8 33.2 20.8Q32.1 20.8 31.5 21.4Q30.8 22 30.7 23.1L27.3 22.8Q27.5 20.6 29.1 19.3Q30.7 18.1 33.3 18.1Q36 18.1 37.5 19.3Q39.1 20.5 39.1 22.7Q39.1 24.3 38.1 25.4Q37.1 26.4 35.4 26.7V26.8Q37.3 27 38.4 28.1Q39.5 29.2 39.5 30.9ZM56 26.9Q56 29.6 55 31.6Q53.9 33.6 52 34.6Q50.1 35.7 47.6 35.7H40.6V18.3H46.9Q51.2 18.3 53.6 20.5Q56 22.7 56 26.9ZM52.4 26.9Q52.4 24.1 50.9 22.6Q49.5 21.1 46.8 21.1H44.2V32.9H47.3Q49.6 32.9 51 31.3Q52.4 29.6 52.4 26.9Z"/>';
   var BRAND_HTML = '<i>B</i>ook<i>O</i>asis<i>3D</i>';
-  var ACCENT_HEX = { amber: ['#e5a00d', '#141517'], blue: ['#3b82f6', '#ffffff'], green: ['#22c55e', '#06200f'],
-    purple: ['#a855f7', '#ffffff'], red: ['#ef4444', '#ffffff'], pink: ['#ec4899', '#ffffff'], teal: ['#14b8a6', '#032420'] };
-  function setFavicon() {  // 브라우저 탭 아이콘도 지금 강조색으로
-    var c = ACCENT_HEX[mine.accent || defaults.accent] || ACCENT_HEX.amber;
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="' + c[0] + '"/>' +
-      '<circle cx="27" cy="33" r="19" fill="' + c[1] + '"/><circle cx="37" cy="26" r="15.5" fill="' + c[0] + '"/>' +
-      '<text x="37.4" y="26.6" text-anchor="middle" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" ' +
-      'font-weight="900" font-size="15" letter-spacing="-0.6" fill="' + c[1] + '">3D</text></svg>';
+  var FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#dc3a34"/><circle cx="23" cy="37" r="17" fill="#fff"/><circle cx="33" cy="29" r="14.5" fill="#dc3a34"/><path d="M39.5 30.9Q39.5 33.3 37.9 34.6Q36.3 36 33.3 36Q30.6 36 28.9 34.7Q27.3 33.4 27 31L30.5 30.6Q30.8 33.1 33.3 33.1Q34.6 33.1 35.3 32.5Q36 31.9 36 30.6Q36 29.5 35.1 28.9Q34.3 28.3 32.6 28.3H31.4V25.5H32.6Q34 25.5 34.8 24.9Q35.5 24.2 35.5 23.1Q35.5 22 35 21.4Q34.4 20.8 33.2 20.8Q32.1 20.8 31.5 21.4Q30.8 22 30.7 23.1L27.3 22.8Q27.5 20.6 29.1 19.3Q30.7 18.1 33.3 18.1Q36 18.1 37.5 19.3Q39.1 20.5 39.1 22.7Q39.1 24.3 38.1 25.4Q37.1 26.4 35.4 26.7V26.8Q37.3 27 38.4 28.1Q39.5 29.2 39.5 30.9ZM56 26.9Q56 29.6 55 31.6Q53.9 33.6 52 34.6Q50.1 35.7 47.6 35.7H40.6V18.3H46.9Q51.2 18.3 53.6 20.5Q56 22.7 56 26.9ZM52.4 26.9Q52.4 24.1 50.9 22.6Q49.5 21.1 46.8 21.1H44.2V32.9H47.3Q49.6 32.9 51 31.3Q52.4 29.6 52.4 26.9Z" fill="#fff" stroke="#dc3a34" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg>';
+  function setFavicon() {
     var link = document.querySelector('link[rel="icon"]');
     if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
     link.type = 'image/svg+xml';
-    link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+    link.href = 'data:image/svg+xml,' + encodeURIComponent(FAVICON_SVG);
   }
   applyTheme();
 
